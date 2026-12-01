@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Devneya/tui/internal/payload"
+	"github.com/Devneya/dev-mix/internal/payload"
 )
 
 func Environment(root, dir string, m Metadata, source []string) []string {
@@ -74,7 +74,7 @@ func run(o Options, stdout, stderr io.Writer) int {
 	in := payload.Embedded()
 	m, err := ReadMetadata(in)
 	if err != nil {
-		fmt.Fprintln(stderr, "devneya:", err)
+		fmt.Fprintln(stderr, "dev-mix:", err)
 		return 1
 	}
 	if o.Command == "--help" {
@@ -86,21 +86,21 @@ func run(o Options, stdout, stderr io.Writer) int {
 		if target == "development" {
 			target = runtime.GOOS + "-" + runtime.GOARCH + " (development)"
 		}
-		fmt.Fprintf(stdout, "devneya %s\nNode %s · DSH %s (prerelease) · Chimney %s\nTarget %s · build %s\n", m.Version, m.NodeVersion, m.DSHVersion, m.TUIVersion, target, m.BuildID)
+		fmt.Fprintf(stdout, "dev-mix %s\nNode %s · DSH %s (prerelease) · Chimney %s\nTarget %s · build %s\n", m.Version, m.NodeVersion, m.DSHVersion, m.TUIVersion, target, m.BuildID)
 		return 0
 	}
 	if len(in.Archive) == 0 {
-		fmt.Fprintln(stderr, "devneya: this development build has no embedded runtime; build a release payload before launching")
+		fmt.Fprintln(stderr, "dev-mix: this development build has no embedded runtime; build a release payload before launching")
 		return 1
 	}
 	root, err := OwnedRoot()
 	if err != nil {
-		fmt.Fprintln(stderr, "devneya:", err)
+		fmt.Fprintln(stderr, "dev-mix:", err)
 		return 1
 	}
 	dir, err := EnsureRuntime(root, in.Archive, m, o.Command == "repair")
 	if err != nil {
-		fmt.Fprintln(stderr, "devneya:", err)
+		fmt.Fprintln(stderr, "dev-mix:", err)
 		return 1
 	}
 	if o.Command == "repair" {
@@ -117,7 +117,7 @@ func run(o Options, stdout, stderr io.Writer) int {
 	}
 	st, err := os.Stat(o.CWD)
 	if err != nil || !st.IsDir() {
-		fmt.Fprintln(stderr, "devneya: workspace must be an accessible directory:", o.CWD)
+		fmt.Fprintln(stderr, "dev-mix: workspace must be an accessible directory:", o.CWD)
 		return 1
 	}
 	args := []string{filepath.Join(dir, "app", "entry.mjs")}
@@ -126,7 +126,7 @@ func run(o Options, stdout, stderr io.Writer) int {
 	}
 	code, err := startNode(node, args, env, o.CWD)
 	if err != nil {
-		fmt.Fprintln(stderr, "devneya: cannot launch bundled Node:", err)
+		fmt.Fprintln(stderr, "dev-mix: cannot launch bundled Node:", err)
 		return 1
 	}
 	return code
@@ -172,7 +172,7 @@ func doctor(o Options, stdout, stderr io.Writer, node, root, dir string, env []s
 			return 1
 		}
 	} else {
-		fmt.Fprintf(stdout, "devneya %s · %s · build %s\nApplication root: %s\nRuntime: %s\n", m.Version, m.Target, m.BuildID, root, dir)
+		fmt.Fprintf(stdout, "dev-mix %s · %s · build %s\nApplication root: %s\nRuntime: %s\n", m.Version, m.Target, m.BuildID, root, dir)
 		for _, c := range d.Checks {
 			result := "OK"
 			if !c.OK {

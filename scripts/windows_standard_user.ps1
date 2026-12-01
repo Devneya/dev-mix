@@ -15,7 +15,7 @@ try {
   $rule=[System.Security.AccessControl.FileSystemAccessRule]::new($user.SID,'FullControl','ContainerInherit,ObjectInherit','None','Allow')
   $acl.AddAccessRule($rule)
   Set-Acl -Path $root -AclObject $acl
-  $copy=Join-Path $root 'devneya.exe'
+  $copy=Join-Path $root 'dev-mix.exe'
   Copy-Item -LiteralPath $Candidate -Destination $copy
   New-Item -ItemType Directory -Path (Join-Path $root 'home') | Out-Null
   $start=[System.Diagnostics.ProcessStartInfo]::new()

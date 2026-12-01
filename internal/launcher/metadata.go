@@ -5,7 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"github.com/Devneya/tui/internal/payload"
+	"github.com/Devneya/dev-mix/internal/payload"
 )
 
 type File struct {
@@ -34,7 +34,7 @@ func ReadMetadata(in payload.Input) (Metadata, error) {
 	if err := json.Unmarshal(in.Metadata, &m); err != nil {
 		return m, fmt.Errorf("invalid embedded build metadata: %w", err)
 	}
-	if m.SchemaVersion != 1 || m.Product != "devneya" {
+	if m.SchemaVersion != 1 || m.Product != "dev-mix" {
 		return m, fmt.Errorf("unsupported build metadata")
 	}
 	if len(in.Archive) == 0 {

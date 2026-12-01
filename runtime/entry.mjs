@@ -13,7 +13,7 @@ const buildId = process.env.DEVNEYA_BUILD_ID;
 for (const [name, value] of Object.entries({ DEVNEYA_HOME: root, DEVNEYA_RUNTIME: runtime })) {
   if (!value || !isAbsolute(value)) throw new Error(`${name} must be an absolute launcher-provided path`);
 }
-if (!buildId) throw new Error('Missing devneya build identity');
+if (!buildId) throw new Error('Missing dev-mix build identity');
 Object.assign(process.env, {
   DEVNEYA_MANAGED_BUILD: '1',
   DSH_HOME: join(root, 'data'),
@@ -86,6 +86,6 @@ try {
     await runCli({ resolvedProfile: { profile, installAnchor: fileURLToPath(new URL('./package.json', import.meta.url)) } });
   }
 } catch (error) {
-  process.stderr.write(`devneya: ${error instanceof Error ? error.message : String(error)}\n`);
+  process.stderr.write(`dev-mix: ${error instanceof Error ? error.message : String(error)}\n`);
   process.exitCode = 1;
 }

@@ -21,7 +21,7 @@ class Publication(unittest.TestCase):
             root = Path(tmp)
             assets = root/'release-assets'
             assets.mkdir()
-            for name in ['devneya-v0.1.0-linux-x64.tar.gz', 'SHA256SUMS', 'provenance.sigstore.json']:
+            for name in ['dev-mix-v0.1.0-linux-x64.tar.gz', 'SHA256SUMS', 'provenance.sigstore.json']:
                 (assets/name).write_bytes(name.encode())
             (root/'release-notes.md').write_text('Test release')
             state = {'created': published or existing_draft, 'assets': [], 'mutations': [], 'published': False, 'api': []}

@@ -53,7 +53,7 @@
       "replacements": [
         {
           "before": "const PACKAGE_NAME =",
-          "after": "export const DEVNEYA_UPDATE_MESSAGE = 'This devneya build is updated as a whole.\\nDownload a release from https://github.com/Devneya/tui/releases';\nfunction guardManagedUpdate() {\n    if (process.env.DEVNEYA_MANAGED_BUILD === '1') throw new Error(DEVNEYA_UPDATE_MESSAGE);\n}\nconst PACKAGE_NAME ="
+          "after": "export const DEVNEYA_UPDATE_MESSAGE = 'This dev-mix build is updated as a whole.\\nDownload a release from https://github.com/Devneya/dev-mix/releases';\nfunction guardManagedUpdate() {\n    if (process.env.DEVNEYA_MANAGED_BUILD === '1') throw new Error(DEVNEYA_UPDATE_MESSAGE);\n}\nconst PACKAGE_NAME ="
         },
         {
           "before": "async function fetchLatestVersion(registryBase) {",
@@ -125,7 +125,7 @@
       "replacements": [
         {
           "before": "onUpdate: profile === undefined ? undefined : () => {",
-          "after": "onUpdate: profile === undefined ? undefined : () => {\n            if (process.env.DEVNEYA_MANAGED_BUILD === '1') {\n                notifyChannel('This devneya build is updated as a whole.\\nDownload a release from https://github.com/Devneya/tui/releases');\n                return;\n            }"
+          "after": "onUpdate: profile === undefined ? undefined : () => {\n            if (process.env.DEVNEYA_MANAGED_BUILD === '1') {\n                notifyChannel('This dev-mix build is updated as a whole.\\nDownload a release from https://github.com/Devneya/dev-mix/releases');\n                return;\n            }"
         },
         {
           "before": "onResolveSdkInstall: installSurfaceFor,",
@@ -157,7 +157,7 @@
       "replacements": [
         {
           "before": "async function runProfilePnpm(context, args, options) {",
-          "after": "async function runProfilePnpm(context, args, options) {\n\tif (process.env.DEVNEYA_MANAGED_BUILD === '1') {\n\t\tconst output = 'Application components are supplied through devneya releases.\\nThis devneya build is updated as a whole.\\nDownload a release from https://github.com/Devneya/tui/releases';\n\t\toptions?.onOutput?.(output, 'stderr');\n\t\treturn { exitCode: 1, output, truncated: false, logPath: '' };\n\t}"
+          "after": "async function runProfilePnpm(context, args, options) {\n\tif (process.env.DEVNEYA_MANAGED_BUILD === '1') {\n\t\tconst output = 'Application components are supplied through dev-mix releases.\\nThis dev-mix build is updated as a whole.\\nDownload a release from https://github.com/Devneya/dev-mix/releases';\n\t\toptions?.onOutput?.(output, 'stderr');\n\t\treturn { exitCode: 1, output, truncated: false, logPath: '' };\n\t}"
         }
       ]
     },
@@ -169,7 +169,7 @@
       "replacements": [
         {
           "before": "export async function runProfilePnpm(context, args, options) {",
-          "after": "export async function runProfilePnpm(context, args, options) {\n    if (process.env.DEVNEYA_MANAGED_BUILD === '1') {\n        const output = 'Application components are supplied through devneya releases.\\nThis devneya build is updated as a whole.\\nDownload a release from https://github.com/Devneya/tui/releases';\n        options?.onOutput?.(output, 'stderr');\n        return { exitCode: 1, output, truncated: false, logPath: '' };\n    }"
+          "after": "export async function runProfilePnpm(context, args, options) {\n    if (process.env.DEVNEYA_MANAGED_BUILD === '1') {\n        const output = 'Application components are supplied through dev-mix releases.\\nThis dev-mix build is updated as a whole.\\nDownload a release from https://github.com/Devneya/dev-mix/releases';\n        options?.onOutput?.(output, 'stderr');\n        return { exitCode: 1, output, truncated: false, logPath: '' };\n    }"
         }
       ]
     },
@@ -273,7 +273,7 @@
         },
         {
           "before": "async function auditStartupEntries(ctx, binName, warn = (line) => void process.stderr.write(line)) {",
-          "after": "async function auditStartupEntries(ctx, binName, warn = (line) => void process.stderr.write(line)) {\n    if (process.env.DEVNEYA_MANAGED_BUILD === \"1\") {\n        const entries = [...ctx.loader.entries()];\n        for (const id of [\"dsh-tui\", \"working-activity\"]) {\n            const entry = entries.find(item => item.options.id === id);\n            if (entry === undefined || entry.disabled) throw new Error(`devneya: mandatory application component ${id} is missing or disabled`);\n        }\n    }"
+          "after": "async function auditStartupEntries(ctx, binName, warn = (line) => void process.stderr.write(line)) {\n    if (process.env.DEVNEYA_MANAGED_BUILD === \"1\") {\n        const entries = [...ctx.loader.entries()];\n        for (const id of [\"dsh-tui\", \"working-activity\"]) {\n            const entry = entries.find(item => item.options.id === id);\n            if (entry === undefined || entry.disabled) throw new Error(`dev-mix: mandatory application component ${id} is missing or disabled`);\n        }\n    }"
         }
       ]
     },
@@ -297,11 +297,11 @@
       "replacements": [
         {
           "before": "'/update updates the TUI and restarts, resuming the session'",
-          "after": "(process.env.DEVNEYA_MANAGED_BUILD === '1' ? '/update shows where to download a complete devneya release.' : '/update updates the TUI and restarts, resuming the session')"
+          "after": "(process.env.DEVNEYA_MANAGED_BUILD === '1' ? '/update shows where to download a complete dev-mix release.' : '/update updates the TUI and restarts, resuming the session')"
         },
         {
           "before": "'/update 自动更新 TUI 并重启恢复会话'",
-          "after": "(process.env.DEVNEYA_MANAGED_BUILD === '1' ? '/update 显示 devneya 完整版本的下载地址。' : '/update 自动更新 TUI 并重启恢复会话')"
+          "after": "(process.env.DEVNEYA_MANAGED_BUILD === '1' ? '/update 显示 dev-mix 完整版本的下载地址。' : '/update 自动更新 TUI 并重启恢复会话')"
         },
         {
           "before": "'Themes: ~/.dsh-tui/themes/<name>.json or npm plugin registration, hot-swappable'",
@@ -313,27 +313,27 @@
         },
         {
           "before": "'/update requires launching via dsh --profile'",
-          "after": "(process.env.DEVNEYA_MANAGED_BUILD === '1' ? 'Replace the devneya executable to update; settings and sessions are preserved.' : '/update requires launching via dsh --profile')"
+          "after": "(process.env.DEVNEYA_MANAGED_BUILD === '1' ? 'Replace the dev-mix executable to update; settings and sessions are preserved.' : '/update requires launching via dsh --profile')"
         },
         {
           "before": "'/update 需 dsh --profile 方式启动'",
-          "after": "(process.env.DEVNEYA_MANAGED_BUILD === '1' ? '更新时替换 devneya 可执行文件；设置和会话保持不变。' : '/update 需 dsh --profile 方式启动')"
+          "after": "(process.env.DEVNEYA_MANAGED_BUILD === '1' ? '更新时替换 dev-mix 可执行文件；设置和会话保持不变。' : '/update 需 dsh --profile 方式启动')"
         },
         {
           "before": "'On version skew, follow the npm install -g hint to align the launcher'",
-          "after": "(process.env.DEVNEYA_MANAGED_BUILD === '1' ? 'Check embedded components with devneya --version or devneya doctor.' : 'On version skew, follow the npm install -g hint to align the launcher')"
+          "after": "(process.env.DEVNEYA_MANAGED_BUILD === '1' ? 'Check embedded components with dev-mix --version or dev-mix doctor.' : 'On version skew, follow the npm install -g hint to align the launcher')"
         },
         {
           "before": "'提示版本错位时，按提示 npm install -g 对齐启动器'",
-          "after": "(process.env.DEVNEYA_MANAGED_BUILD === '1' ? '使用 devneya --version 或 devneya doctor 检查内置组件。' : '提示版本错位时，按提示 npm install -g 对齐启动器')"
+          "after": "(process.env.DEVNEYA_MANAGED_BUILD === '1' ? '使用 dev-mix --version 或 dev-mix doctor 检查内置组件。' : '提示版本错位时，按提示 npm install -g 对齐启动器')"
         },
         {
           "before": "'When the logo warns about dsh versions, follow the npm i -g @deepseek-ai/dsh hint'",
-          "after": "(process.env.DEVNEYA_MANAGED_BUILD === '1' ? 'For a damaged runtime, devneya repair preserves your settings and sessions.' : 'When the logo warns about dsh versions, follow the npm i -g @deepseek-ai/dsh hint')"
+          "after": "(process.env.DEVNEYA_MANAGED_BUILD === '1' ? 'For a damaged runtime, dev-mix repair preserves your settings and sessions.' : 'When the logo warns about dsh versions, follow the npm i -g @deepseek-ai/dsh hint')"
         },
         {
           "before": "'logo ⚠ 提示 dsh 版本不符时，按提示 npm i -g @deepseek-ai/dsh 对齐'",
-          "after": "(process.env.DEVNEYA_MANAGED_BUILD === '1' ? '运行环境损坏时使用 devneya repair；设置和会话保持不变。' : 'logo ⚠ 提示 dsh 版本不符时，按提示 npm i -g @deepseek-ai/dsh 对齐')"
+          "after": "(process.env.DEVNEYA_MANAGED_BUILD === '1' ? '运行环境损坏时使用 dev-mix repair；设置和会话保持不变。' : 'logo ⚠ 提示 dsh 版本不符时，按提示 npm i -g @deepseek-ai/dsh 对齐')"
         },
         {
           "before": "'pnpm 10+ is required (pnpm 9 fails at startup)'",
@@ -345,11 +345,11 @@
         },
         {
           "before": "'When dsh exits badly, dsh-tui safe offers read-only diagnostics and a clean rescue profile'",
-          "after": "(process.env.DEVNEYA_MANAGED_BUILD === '1' ? 'Use devneya doctor for diagnostics and devneya repair to rebuild only the runtime.' : 'When dsh exits badly, dsh-tui safe offers read-only diagnostics and a clean rescue profile')"
+          "after": "(process.env.DEVNEYA_MANAGED_BUILD === '1' ? 'Use dev-mix doctor for diagnostics and dev-mix repair to rebuild only the runtime.' : 'When dsh exits badly, dsh-tui safe offers read-only diagnostics and a clean rescue profile')"
         },
         {
           "before": "'dsh 异常退出会提示进入 dsh-tui safe：只读诊断 + 干净救援 profile'",
-          "after": "(process.env.DEVNEYA_MANAGED_BUILD === '1' ? '使用 devneya doctor 诊断；devneya repair 仅重建运行环境。' : 'dsh 异常退出会提示进入 dsh-tui safe：只读诊断 + 干净救援 profile')"
+          "after": "(process.env.DEVNEYA_MANAGED_BUILD === '1' ? '使用 dev-mix doctor 诊断；dev-mix repair 仅重建运行环境。' : 'dsh 异常退出会提示进入 dsh-tui safe：只读诊断 + 干净救援 profile')"
         }
       ]
     }

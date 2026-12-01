@@ -2,9 +2,9 @@
 
 ## Project purpose
 
-Build **devneya**, a terminal application based on **DeepSeek Harness (DSH)**. Version 1 packages an agreed existing TUI with DSH and the required runtime into a self-contained executable.
+Build **dev-mix**, a terminal application based on **DeepSeek Harness (DSH)**. Version 1 packages an agreed existing TUI with DSH and the required runtime into a self-contained executable.
 
-The source, GitHub Actions workflows, and downloadable GitHub Releases belong in **[Devneya/tui](https://github.com/Devneya/tui)**. The executable is named **`devneya`** on Linux/macOS and **`devneya.exe`** on Windows.
+The source, GitHub Actions workflows, and downloadable GitHub Releases belong in **[Devneya/dev-mix](https://github.com/Devneya/dev-mix)**. The executable is named **`dev-mix`** on Linux/macOS and **`dev-mix.exe`** on Windows.
 
 The product brief is [DSH_TUI_BINARY_HANDOFF.md](DSH_TUI_BINARY_HANDOFF.md). It defines the intended experience:
 
@@ -16,7 +16,7 @@ Follow that handoff for detailed requirements, incident history, packaging const
 
 ## Current state
 
-- [v0.1.0](https://github.com/Devneya/tui/releases/tag/v0.1.0) is published from `44881132f1ec73eea05e3d86dc1e3011472a3627`. All four required Linux/macOS targets passed 29/29 scenarios in tag workflow `38966604548`; Windows failed native DLL qualification and was omitted.
+- The predecessor release [v0.1.0](https://github.com/Devneya/tui/releases/tag/v0.1.0) is published from `44881132f1ec73eea05e3d86dc1e3011472a3627`. All four required Linux/macOS targets passed 29/29 scenarios in tag workflow `38966604548`; Windows failed native DLL qualification and was omitted.
 - The handoff records requirements and research. The implemented launcher, frozen runtime, native CI and release assembly are tracked in [IMPLEMENTATION_LEDGER.md](IMPLEMENTATION_LEDGER.md); use its exact receipts for qualification claims.
 - The selected pair is Chimney `@deepseek-harness-tui/dsh-tui@0.15.0` at `18e4a206afc367f055a2b3379bb221abcbb5d99e` and DSH `@deepseek-ai/dsh@0.2.0-rc.2` at `639ed015397290b3745d163aafe02ffee4aa3f84`. The DSH RC is explicitly accepted for this build and must not be described as stable.
 - The packaging contract is a Go executable containing a ZIP of ordinary Node and a frozen npm dependency tree. Build tools are Node `24.22.0`, npm `11.19.1`, Go `1.27.2`, and Python `3.14.4`.
@@ -34,7 +34,7 @@ Follow that handoff for detailed requirements, incident history, packaging const
 - Keep application-owned runtime, data, preferences, caches, and logs under one documented application root. Preserve user settings and sessions during startup, repair, and updates.
 - Keep existing DSH installations, credentials, package caches, and shell configuration untouched unless an explicit migration is requested.
 - Pin the full compatibility set and lockfile. Inspect the selected release's actual boot contract, dynamic assets, native dependencies, and worker/subprocess paths before claiming qualification.
-- Resolve upstream updates when preparing a new devneya release. Released binaries must use their embedded versions on every launch; replace the tested application as a whole when updating.
+- Resolve upstream updates when preparing a new dev-mix release. Released binaries must use their embedded versions on every launch; replace the tested application as a whole when updating.
 - Complete handoff section 10 on each distributed target before creating a release tag. Record the tested platform and feature coverage.
 
 ## Notes and their scope

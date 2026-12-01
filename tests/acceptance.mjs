@@ -14,7 +14,7 @@ import {configureProvider} from './provider-ui.mjs';
 const execute=promisify(execFile);
 const flags=Object.fromEntries(process.argv.slice(2).reduce((a,s,i,x)=>{if(s.startsWith('--'))a.push([s.slice(2),x[i+1]]);return a;},[]));
 const target=flags.target;assert(target&&flags.directory,'Usage: node tests/acceptance.mjs --target TARGET --directory DIST');
-const directory=resolve(flags.directory);const binary=join(directory,process.platform==='win32'?'devneya.exe':'devneya');
+const directory=resolve(flags.directory);const binary=join(directory,process.platform==='win32'?'dev-mix.exe':'dev-mix');
 const metadata=JSON.parse(readFileSync(join(directory,'build-manifest.json'),'utf8'));
 const spec=JSON.parse(readFileSync(new URL('./scenarios.json',import.meta.url),'utf8'));
 const config=JSON.parse(readFileSync(new URL('../build.json',import.meta.url),'utf8'));
@@ -22,7 +22,7 @@ assert.equal(metadata.target,target);
 const temporaryRoot=process.env.DEVNEYA_ACCEPTANCE_TMP?resolve(process.env.DEVNEYA_ACCEPTANCE_TMP):tmpdir();mkdirSync(temporaryRoot,{recursive:true});
 const base=realpathSync(mkdtempSync(join(temporaryRoot,'devneya-acceptance-')));const app=join(base,'owned');const home=join(base,'home');const workspace=join(base,'workspace Ω with spaces');const toolbin=join(base,'tools');
 for(const d of [home,workspace,toolbin])mkdirSync(d,{recursive:true});
-const report={schemaVersion:1,product:'devneya',version:metadata.version,buildId:metadata.buildId,sourceCommit:metadata.sourceCommit,target,os:`${platform()} ${release()} ${arch()}`,runner:{image:process.env.ImageOS??'local',imageVersion:process.env.ImageVersion??'local'},scenarios:[],passed:false,binarySha256:await hash(binary)};
+const report={schemaVersion:1,product:'dev-mix',version:metadata.version,buildId:metadata.buildId,sourceCommit:metadata.sourceCommit,target,os:`${platform()} ${release()} ${arch()}`,runner:{image:process.env.ImageOS??'local',imageVersion:process.env.ImageVersion??'local'},scenarios:[],passed:false,binarySha256:await hash(binary)};
 const diagnostics=resolve('artifacts',target);mkdirSync(diagnostics,{recursive:true});
 const env={HOME:home,USERPROFILE:home,USER:'devneya-test',LOGNAME:'devneya-test',PWD:workspace,DEVNEYA_HOME:app,TERM:'xterm-256color',COLORTERM:'truecolor',LANG:'zh_CN.UTF-8',LC_ALL:'zh_CN.UTF-8',NO_PROXY:'127.0.0.1,localhost'};
 if(process.platform==='win32'){
@@ -113,7 +113,7 @@ try{
   if(process.platform==='linux'){
    container=process.env.DEVNEYA_CONTAINER_ENGINE||'/usr/bin/docker';
    try{
-    t=new Terminal(container,['run','--rm','--name',name,'--network','none','--user','1000:1000','-it','--workdir','/tmp','-e','HOME=/tmp/test-home','-e','DEVNEYA_HOME=/tmp/devneya','-e','LANG=zh_CN.UTF-8','-v',directory+':/candidate:ro',config.linuxAcceptanceImages[target],'/candidate/devneya'],{cwd:workspace,env:process.env});
+    t=new Terminal(container,['run','--rm','--name',name,'--network','none','--user','1000:1000','-it','--workdir','/tmp','-e','HOME=/tmp/test-home','-e','DEVNEYA_HOME=/tmp/devneya','-e','LANG=zh_CN.UTF-8','-v',directory+':/candidate:ro',config.linuxAcceptanceImages[target],'/candidate/dev-mix'],{cwd:workspace,env:process.env});
     await t.ready(true);assert.match(t.text,/Welcome to dsh-TUI|Say something/);t.write('/provider');await delay(250);t.write('\r');await t.until(/What do you want to do/);return 'Fresh non-root Ubuntu 22.04 container reached English provider UI in its own disabled-network namespace; no Node or package manager installed';
    }finally{if(t)await t.close();await execute(container,['rm','--force',name]).catch(()=>{});}
   }else if(process.platform==='darwin'){
@@ -125,7 +125,7 @@ try{
   }
  });
  await record('version-help',async()=>{
-  const separate=join(base,'never-initialized');for(const arg of ['--version','--help']){const {stdout}=await command([arg],{DEVNEYA_HOME:separate});assert(stdout.includes('devneya'));if(arg==='--version')for(const v of ['0.1.0','24.22.0','0.2.0-rc.2','0.15.0',metadata.buildId])assert(stdout.includes(v));}
+  const separate=join(base,'never-initialized');for(const arg of ['--version','--help']){const {stdout}=await command([arg],{DEVNEYA_HOME:separate});assert(stdout.includes('dev-mix'));if(arg==='--version')for(const v of ['0.1.0','24.22.0','0.2.0-rc.2','0.15.0',metadata.buildId])assert(stdout.includes(v));}
   assert(!existsSync(separate));try{await command(['--unknown']);assert.fail('Unknown argument was accepted');}catch(e){assert.equal(e.code,2);}
  });
  const fresh=await record('fresh-application-root',async()=>{await open([],{},true);assert(existsSync(join(app,'data/profiles/devneya/package.json')));assert(!existsSync(join(app,'data/profiles/devneya/node_modules')));});
@@ -198,11 +198,11 @@ try{
   try{
    const prompt='DEVNEYA_PACKAGE_INSTALL';const marker=prompt+'_DEVNEYA_STREAM_COMPLETE';const index=provider.requests.length;
    queueResponse(prompt,r=>{const response=toolResponse(r,'plugin_manager',{action:'install_bundle',target:'devneya-must-not-install'});queueResponse(prompt,()=>completion(marker));return response;});
-   await terminal.enter(prompt);await approveOnce();await terminal.until(new RegExp(marker));const requests=provider.requests.slice(index);assert.match(resultText(requests),/Application components are supplied through devneya releases/);
+   await terminal.enter(prompt);await approveOnce();await terminal.until(new RegExp(marker));const requests=provider.requests.slice(index);assert.match(resultText(requests),/Application components are supplied through dev-mix releases/);
    assert.equal(await hash(manifestPath),before);assert.equal(await hash(join(doctor.runtimeRoot,'app/package-lock.json')),lock);assert(!terminal.exited);await turn('DEVNEYA_AFTER_PACKAGE_REJECTION');
   }finally{await quit();writeFileSync(join(app,'data/profiles/devneya/cordis.patch.yml'),original,{mode:0o600});await open();}
  });
- await record('managed-updates',async()=>{const before=await hash(join(doctor.runtimeRoot,'app/package-lock.json'));const mark=terminal.mark();terminal.write('/update');await delay(250);terminal.write('\r');await terminal.until(/This devneya build is updated as a whole|github.com\/Devneya\/tui\/releases/,60000,mark);assert(!terminal.exited);assert.equal(await hash(join(doctor.runtimeRoot,'app/package-lock.json')),before);await turn('DEVNEYA_AFTER_UPDATE');});
+ await record('managed-updates',async()=>{const before=await hash(join(doctor.runtimeRoot,'app/package-lock.json'));const mark=terminal.mark();terminal.write('/update');await delay(250);terminal.write('\r');await terminal.until(/This dev-mix build is updated as a whole|github.com\/Devneya\/dev-mix\/releases/,60000,mark);assert(!terminal.exited);assert.equal(await hash(join(doctor.runtimeRoot,'app/package-lock.json')),before);await turn('DEVNEYA_AFTER_UPDATE');});
  await record('native-modules',async()=>{
   assert(doctor.checks.filter(c=>['node-pty','koffi','sharp','bundled-node'].includes(c.name)).length===4);assert(doctor.checks.every(c=>c.ok));
   if(process.platform!=='win32'){
@@ -256,7 +256,7 @@ try{
   assert.equal(readFileSync(join(app,'tui/model.json'),'utf8'),model);assert.equal(await hash(join(app,'data/.credentials.yaml')),credentials);
   await open();await turn('DEVNEYA_ROLL_FORWARD');await quit();
  });
- await record('relocation',async()=>{await quit();const moved=join(base,'relocated Ω with spaces');mkdirSync(moved);const path=join(moved,process.platform==='win32'?'devneya.exe':'devneya');copyFileSync(binary,path);if(process.platform!=='win32')chmodSync(path,0o755);const t=new Terminal(path,[],{cwd:workspace,env});terminal=t;await t.ready();await turn('DEVNEYA_RELOCATED');await quit();assert.deepEqual(readdirSync(moved),[process.platform==='win32'?'devneya.exe':'devneya']);});
+ await record('relocation',async()=>{await quit();const moved=join(base,'relocated Ω with spaces');mkdirSync(moved);const path=join(moved,process.platform==='win32'?'dev-mix.exe':'dev-mix');copyFileSync(binary,path);if(process.platform!=='win32')chmodSync(path,0o755);const t=new Terminal(path,[],{cwd:workspace,env});terminal=t;await t.ready();await turn('DEVNEYA_RELOCATED');await quit();assert.deepEqual(readdirSync(moved),[process.platform==='win32'?'dev-mix.exe':'dev-mix']);});
  if(target==='windows-x64')await record('standard-user-bootstrap',async()=>{const output=await execute('pwsh',['-NoProfile','-File',resolve('scripts/windows_standard_user.ps1'),'-Candidate',binary],{timeout:240000,maxBuffer:1024*1024});assert(JSON.parse(output.stdout).ok);});
  await record('permissions',async()=>{
   const marker=join(home,'ownership.json');writeFileSync(marker,'{"schemaVersion":1,"product":"devneya"}');
@@ -264,7 +264,7 @@ try{
   for(const root of homes)await assert.rejects(command(['doctor'],{DEVNEYA_HOME:root}),error=>error.code===1&&/home|unsafe/i.test(error.stderr));
   if(process.platform!=='win32')assert.notEqual(userInfo().uid,0,'Standard user required');const bad=join(base,'not-a-directory');writeFileSync(bad,'unchanged');try{await command(['doctor'],{DEVNEYA_HOME:bad});assert.fail('Invalid root accepted');}catch(e){assert.equal(e.code,1);}assert.equal(readFileSync(bad,'utf8'),'unchanged');
   const unwritable=join(base,'unwritable');mkdirSync(unwritable);if(process.platform==='win32'){await execute('icacls',[unwritable,'/deny',`${userInfo().username}:(W)`]);}else chmodSync(unwritable,0o500);
-  try{await assert.rejects(command(['doctor'],{DEVNEYA_HOME:join(unwritable,'devneya')}),error=>error.code===1&&/devneya:/i.test(error.stderr));}
+  try{await assert.rejects(command(['doctor'],{DEVNEYA_HOME:join(unwritable,'devneya')}),error=>error.code===1&&/dev-mix:/i.test(error.stderr));}
   finally{if(process.platform==='win32')await execute('icacls',[unwritable,'/remove:d',userInfo().username]);else chmodSync(unwritable,0o700);}
  });
 }catch(error){failure??=error;console.error(redact(error.message));}

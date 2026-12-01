@@ -158,7 +158,8 @@ def validate_outputs(
     current_config: dict[str, Any],
 ) -> tuple[Path, Path]:
     output_dir = worktree / "dist" / target
-    binary_name = "devneya.exe" if target.startswith("windows-") else "devneya"
+    parent_product = load_json(worktree / "build.json", "parent build.json")["product"]
+    binary_name = parent_product + (".exe" if target.startswith("windows-") else "")
     binary = output_dir / binary_name
     manifest_path = output_dir / "build-manifest.json"
     for path, label in ((binary, "baseline executable"), (manifest_path, "baseline build manifest")):

@@ -1,7 +1,7 @@
 package main
 
 import (
-	"github.com/Devneya/tui/internal/launcher"
+	"github.com/Devneya/dev-mix/internal/launcher"
 	"os"
 )
 

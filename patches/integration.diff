@@ -52,7 +52,7 @@
  // the compiled copy at lib/types/utils/shellQuote.js.
  export { shellQuote };
  export { detachHandoffStdin };
-+export const DEVNEYA_UPDATE_MESSAGE = 'This devneya build is updated as a whole.\nDownload a release from https://github.com/Devneya/tui/releases';
++export const DEVNEYA_UPDATE_MESSAGE = 'This dev-mix build is updated as a whole.\nDownload a release from https://github.com/Devneya/dev-mix/releases';
 +function guardManagedUpdate() {
 +    if (process.env.DEVNEYA_MANAGED_BUILD === '1') throw new Error(DEVNEYA_UPDATE_MESSAGE);
 +}
@@ -191,7 +191,7 @@
          // unavailable notice instead.
          onUpdate: profile === undefined ? undefined : () => {
 +            if (process.env.DEVNEYA_MANAGED_BUILD === '1') {
-+                notifyChannel('This devneya build is updated as a whole.\nDownload a release from https://github.com/Devneya/tui/releases');
++                notifyChannel('This dev-mix build is updated as a whole.\nDownload a release from https://github.com/Devneya/dev-mix/releases');
 +                return;
 +            }
              if (exited || updateRequested)
@@ -223,7 +223,7 @@
  */
  async function runProfilePnpm(context, args, options) {
 +	if (process.env.DEVNEYA_MANAGED_BUILD === '1') {
-+		const output = 'Application components are supplied through devneya releases.\nThis devneya build is updated as a whole.\nDownload a release from https://github.com/Devneya/tui/releases';
++		const output = 'Application components are supplied through dev-mix releases.\nThis dev-mix build is updated as a whole.\nDownload a release from https://github.com/Devneya/dev-mix/releases';
 +		options?.onOutput?.(output, 'stderr');
 +		return { exitCode: 1, output, truncated: false, logPath: '' };
 +	}
@@ -237,7 +237,7 @@
   */
  export async function runProfilePnpm(context, args, options) {
 +    if (process.env.DEVNEYA_MANAGED_BUILD === '1') {
-+        const output = 'Application components are supplied through devneya releases.\nThis devneya build is updated as a whole.\nDownload a release from https://github.com/Devneya/tui/releases';
++        const output = 'Application components are supplied through dev-mix releases.\nThis dev-mix build is updated as a whole.\nDownload a release from https://github.com/Devneya/dev-mix/releases';
 +        options?.onOutput?.(output, 'stderr');
 +        return { exitCode: 1, output, truncated: false, logPath: '' };
 +    }
@@ -332,7 +332,7 @@
 +        const entries = [...ctx.loader.entries()];
 +        for (const id of ["dsh-tui", "working-activity"]) {
 +            const entry = entries.find(item => item.options.id === id);
-+            if (entry === undefined || entry.disabled) throw new Error(`devneya: mandatory application component ${id} is missing or disabled`);
++            if (entry === undefined || entry.disabled) throw new Error(`dev-mix: mandatory application component ${id} is missing or disabled`);
 +        }
 +    }
  	const failures = await inactiveEntries(ctx);
@@ -357,8 +357,8 @@
          group: 'commands',
 -        zh: '/update 自动更新 TUI 并重启恢复会话',
 -        en: '/update updates the TUI and restarts, resuming the session',
-+        zh: (process.env.DEVNEYA_MANAGED_BUILD === '1' ? '/update 显示 devneya 完整版本的下载地址。' : '/update 自动更新 TUI 并重启恢复会话'),
-+        en: (process.env.DEVNEYA_MANAGED_BUILD === '1' ? '/update shows where to download a complete devneya release.' : '/update updates the TUI and restarts, resuming the session'),
++        zh: (process.env.DEVNEYA_MANAGED_BUILD === '1' ? '/update 显示 dev-mix 完整版本的下载地址。' : '/update 自动更新 TUI 并重启恢复会话'),
++        en: (process.env.DEVNEYA_MANAGED_BUILD === '1' ? '/update shows where to download a complete dev-mix release.' : '/update updates the TUI and restarts, resuming the session'),
      },
      {
          id: 'cmd-restart',
@@ -379,8 +379,8 @@
          group: 'pitfalls',
 -        zh: '/update 需 dsh --profile 方式启动',
 -        en: '/update requires launching via dsh --profile',
-+        zh: (process.env.DEVNEYA_MANAGED_BUILD === '1' ? '更新时替换 devneya 可执行文件；设置和会话保持不变。' : '/update 需 dsh --profile 方式启动'),
-+        en: (process.env.DEVNEYA_MANAGED_BUILD === '1' ? 'Replace the devneya executable to update; settings and sessions are preserved.' : '/update requires launching via dsh --profile'),
++        zh: (process.env.DEVNEYA_MANAGED_BUILD === '1' ? '更新时替换 dev-mix 可执行文件；设置和会话保持不变。' : '/update 需 dsh --profile 方式启动'),
++        en: (process.env.DEVNEYA_MANAGED_BUILD === '1' ? 'Replace the dev-mix executable to update; settings and sessions are preserved.' : '/update requires launching via dsh --profile'),
      },
      {
          id: 'pit-reload-scope',
@@ -390,16 +390,16 @@
          group: 'pitfalls',
 -        zh: '提示版本错位时，按提示 npm install -g 对齐启动器',
 -        en: 'On version skew, follow the npm install -g hint to align the launcher',
-+        zh: (process.env.DEVNEYA_MANAGED_BUILD === '1' ? '使用 devneya --version 或 devneya doctor 检查内置组件。' : '提示版本错位时，按提示 npm install -g 对齐启动器'),
-+        en: (process.env.DEVNEYA_MANAGED_BUILD === '1' ? 'Check embedded components with devneya --version or devneya doctor.' : 'On version skew, follow the npm install -g hint to align the launcher'),
++        zh: (process.env.DEVNEYA_MANAGED_BUILD === '1' ? '使用 dev-mix --version 或 dev-mix doctor 检查内置组件。' : '提示版本错位时，按提示 npm install -g 对齐启动器'),
++        en: (process.env.DEVNEYA_MANAGED_BUILD === '1' ? 'Check embedded components with dev-mix --version or dev-mix doctor.' : 'On version skew, follow the npm install -g hint to align the launcher'),
      },
      {
          id: 'pit-drift',
          group: 'pitfalls',
 -        zh: 'logo ⚠ 提示 dsh 版本不符时，按提示 npm i -g @deepseek-ai/dsh 对齐',
 -        en: 'When the logo warns about dsh versions, follow the npm i -g @deepseek-ai/dsh hint',
-+        zh: (process.env.DEVNEYA_MANAGED_BUILD === '1' ? '运行环境损坏时使用 devneya repair；设置和会话保持不变。' : 'logo ⚠ 提示 dsh 版本不符时，按提示 npm i -g @deepseek-ai/dsh 对齐'),
-+        en: (process.env.DEVNEYA_MANAGED_BUILD === '1' ? 'For a damaged runtime, devneya repair preserves your settings and sessions.' : 'When the logo warns about dsh versions, follow the npm i -g @deepseek-ai/dsh hint'),
++        zh: (process.env.DEVNEYA_MANAGED_BUILD === '1' ? '运行环境损坏时使用 dev-mix repair；设置和会话保持不变。' : 'logo ⚠ 提示 dsh 版本不符时，按提示 npm i -g @deepseek-ai/dsh 对齐'),
++        en: (process.env.DEVNEYA_MANAGED_BUILD === '1' ? 'For a damaged runtime, dev-mix repair preserves your settings and sessions.' : 'When the logo warns about dsh versions, follow the npm i -g @deepseek-ai/dsh hint'),
      },
      {
          id: 'pit-mac',
@@ -420,8 +420,8 @@
          group: 'pitfalls',
 -        zh: 'dsh 异常退出会提示进入 dsh-tui safe：只读诊断 + 干净救援 profile',
 -        en: 'When dsh exits badly, dsh-tui safe offers read-only diagnostics and a clean rescue profile',
-+        zh: (process.env.DEVNEYA_MANAGED_BUILD === '1' ? '使用 devneya doctor 诊断；devneya repair 仅重建运行环境。' : 'dsh 异常退出会提示进入 dsh-tui safe：只读诊断 + 干净救援 profile'),
-+        en: (process.env.DEVNEYA_MANAGED_BUILD === '1' ? 'Use devneya doctor for diagnostics and devneya repair to rebuild only the runtime.' : 'When dsh exits badly, dsh-tui safe offers read-only diagnostics and a clean rescue profile'),
++        zh: (process.env.DEVNEYA_MANAGED_BUILD === '1' ? '使用 dev-mix doctor 诊断；dev-mix repair 仅重建运行环境。' : 'dsh 异常退出会提示进入 dsh-tui safe：只读诊断 + 干净救援 profile'),
++        en: (process.env.DEVNEYA_MANAGED_BUILD === '1' ? 'Use dev-mix doctor for diagnostics and dev-mix repair to rebuild only the runtime.' : 'When dsh exits badly, dsh-tui safe offers read-only diagnostics and a clean rescue profile'),
      },
      {
          id: 'pit-effort-fallback',

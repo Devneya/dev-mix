@@ -11,7 +11,7 @@ def sha(file):
 
 def validate_receipt(manifest,receipt,target,source=None,allow_candidate=False):
     required=json.loads((ROOT/'tests/scenarios.json').read_text())
-    assert manifest['product']=='devneya' and manifest['version']==CONFIG['version']
+    assert manifest['product']=='dev-mix' and manifest['version']==CONFIG['version']
     assert manifest['target']==target and receipt['target']==target
     assert receipt['buildId']==manifest['buildId'] and receipt['sourceCommit']==manifest['sourceCommit']
     if source:assert manifest['sourceCommit']==source
@@ -47,13 +47,13 @@ def read_archive(file):
             names=archive.namelist();assert len(names)==len(set(names))
             assert all(stat.S_ISREG(item.external_attr>>16) for item in archive.infolist())
             manifest=json.loads(archive.read('build-manifest.json'));receipt=json.loads(archive.read('acceptance-report.json'))
-            binary='devneya.exe';data=archive.read(binary)
+            binary='dev-mix.exe';data=archive.read(binary)
     else:
         with tarfile.open(file) as archive:
             names=archive.getnames();assert len(names)==len(set(names))
             assert all(item.isfile() for item in archive.getmembers())
             manifest=json.load(archive.extractfile('build-manifest.json'));receipt=json.load(archive.extractfile('acceptance-report.json'))
-            binary='devneya';data=archive.extractfile(binary).read()
+            binary='dev-mix';data=archive.extractfile(binary).read()
     for name in names:
         assert not name.startswith(('/', '\\')) and '\\' not in name and ':' not in name and '..' not in name.split('/')
     assert hashlib.sha256(data).hexdigest()==receipt['binarySha256']

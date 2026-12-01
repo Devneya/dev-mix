@@ -29,7 +29,7 @@ class CorrespondingSources(unittest.TestCase):
         index={'components':[{'name':'library','archive':'library.tar.gz','source':'https://example.test/library','sha256':hashlib.sha256(library).hexdigest()}],'packagingSource':{'name':'recipe','archive':'recipe.tar.gz','source':'https://example.test/recipe','sha256':hashlib.sha256(recipe).hexdigest()},'patches':[],'rustCrates':[]}
         directory=root/'third_party';directory.mkdir()
         (directory/'native-sources.json').write_text(json.dumps(index))
-        manifest={'schemaVersion':1,'product':'devneya','version':'0.1.0','sourceCommit':source,'releaseEligible':True,'indexSha256':release_common.sha(directory/'native-sources.json')}
+        manifest={'schemaVersion':1,'product':'dev-mix','version':'0.1.0','sourceCommit':source,'releaseEligible':True,'indexSha256':release_common.sha(directory/'native-sources.json')}
         if mutation=='source':manifest['sourceCommit']='b'*40
         if mutation=='candidate':manifest['releaseEligible']=False
         files={'source-manifest.json':json.dumps(manifest).encode(),'archives/library.tar.gz':library,'archives/recipe.tar.gz':recipe,'third_party/native-sources.json':(directory/'native-sources.json').read_bytes()}

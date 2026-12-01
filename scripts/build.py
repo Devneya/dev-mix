@@ -230,7 +230,7 @@ def main():
     write_json(generated / 'metadata.json', meta)
     out = REPO / 'dist' / target
     out.mkdir(parents=True, exist_ok=True)
-    binary = out / ('devneya.exe' if target.startswith('windows') else 'devneya')
+    binary = out / (CONFIG['product'] + ('.exe' if target.startswith('windows') else ''))
     goenv = {**env,'CGO_ENABLED':'0','GOTOOLCHAIN':'local','GOPATH':str(BUILD/'go'),'GOCACHE':str(BUILD/'go-cache'),'GOOS':target.split('-')[0],'GOARCH':'amd64' if target.endswith('x64') else 'arm64'}
     run([go,'build','-mod=readonly','-trimpath','-tags=release','-ldflags=-s -w -buildid=','-o',binary,'./cmd/devneya'], env=goenv)
     if target.startswith('darwin'):

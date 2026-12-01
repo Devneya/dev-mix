@@ -10,7 +10,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/Devneya/tui/internal/payload"
+	"github.com/Devneya/dev-mix/internal/payload"
 )
 
 func fixture(t *testing.T) ([]byte, Metadata) {
@@ -216,7 +216,7 @@ func TestManifestAndIdentity(t *testing.T) {
 	if extract(archive, t.TempDir(), m) == nil {
 		t.Fatal("accepted mismatch")
 	}
-	meta := Metadata{SchemaVersion: 1, Product: "devneya", BuildID: strings.Repeat("a", 20), FullIdentity: strings.Repeat("a", 64), Files: m.Files}
+	meta := Metadata{SchemaVersion: 1, Product: "dev-mix", BuildID: strings.Repeat("a", 20), FullIdentity: strings.Repeat("a", 64), Files: m.Files}
 	b, _ := json.Marshal(meta)
 	if _, e := ReadMetadata(payload.Input{Archive: archive, Metadata: b}); e == nil {
 		t.Fatal("accepted false build identity")

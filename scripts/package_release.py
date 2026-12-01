@@ -7,7 +7,7 @@ p=argparse.ArgumentParser();p.add_argument('--target',required=True,choices=CONF
 source=ROOT/'dist'/args.target
 manifest=json.loads((source/'build-manifest.json').read_text());receipt=json.loads((source/'acceptance-report.json').read_text())
 validate_receipt(manifest,receipt,args.target,allow_candidate=args.candidate)
-binary=source/('devneya.exe' if args.target.startswith('windows') else 'devneya')
+binary=source/('dev-mix.exe' if args.target.startswith('windows') else 'dev-mix')
 assert sha(binary)==receipt['binarySha256'],'Executable changed since acceptance'
 files={binary.name:binary,'build-manifest.json':source/'build-manifest.json','acceptance-report.json':source/'acceptance-report.json'}
 for name in ['LICENSE','THIRD_PARTY_NOTICES.txt','sbom.cdx.json','NODE_LICENSE']:files[name]=source/'legal'/name
@@ -16,7 +16,7 @@ for file in (source/'legal/third_party').rglob('*'):
 # The complete dependency tree also carries every package's original notices.
 timestamp=int(subprocess.check_output(['git','show','-s','--format=%ct',manifest['sourceCommit']],cwd=ROOT,text=True).strip())
 out=ROOT/'dist/packages';out.mkdir(parents=True,exist_ok=True)
-name=f'devneya-v{CONFIG["version"]}-{args.target}'
+name=f'dev-mix-v{CONFIG["version"]}-{args.target}'
 if args.target.startswith('windows'):
     dest=out/(name+'.zip')
     with zipfile.ZipFile(dest,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=9) as archive:
@@ -27,7 +27,7 @@ else:
     dest=out/(name+'.tar.gz')
     with dest.open('wb') as stream,gzip.GzipFile(filename='',fileobj=stream,mode='wb',mtime=timestamp,compresslevel=9) as gz,tarfile.open(fileobj=gz,mode='w|') as archive:
         for name,file in sorted(files.items()):
-            info=tarfile.TarInfo(name);info.size=file.stat().st_size;info.mtime=timestamp;info.mode=0o755 if name=='devneya' else 0o644;info.uid=info.gid=0;info.uname=info.gname=''
+            info=tarfile.TarInfo(name);info.size=file.stat().st_size;info.mtime=timestamp;info.mode=0o755 if name=='dev-mix' else 0o644;info.uid=info.gid=0;info.uname=info.gname=''
             with file.open('rb') as f:archive.addfile(info,f)
 (dest.with_suffix(dest.suffix+'.sha256')).write_text(sha(dest)+'  '+dest.name+'\n')
 print(dest)

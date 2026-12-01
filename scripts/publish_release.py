@@ -36,7 +36,7 @@ release=find_release()
 if release:
     if not release['draft']:raise SystemExit('A published release already exists; its assets will not be replaced')
 else:
-    gh('release','create',TAG,'--repo',REPO,'--verify-tag','--draft','--title',f'devneya {CONFIG["version"]}','--notes-file',str(ROOT/'release-notes.md'))
+    gh('release','create',TAG,'--repo',REPO,'--verify-tag','--draft','--title',f'dev-mix {CONFIG["version"]}','--notes-file',str(ROOT/'release-notes.md'))
     release=find_release()
     assert release and release['draft'],'Created draft is not visible; refusing asset mutation'
 assets={p.name:p for p in (ROOT/'release-assets').iterdir() if p.is_file()}

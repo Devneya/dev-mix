@@ -54,7 +54,7 @@ test('plugin installation returns a normal error without creating any files or s
  const operations=await import(pathToFileURL(req.resolve('@deepseek-ai/dsh-plugin-manager/operations')));
  const before=readdirSync(root);let output='';
  const result=await operations.runProfilePnpm({dir:join(root,'nonexistent-profile'),profile:'devneya'},['add','fake-package'],{command:join(root,'must-never-run'),execution:'service',outputBytes:4096,onOutput:text=>{output+=text;}});
- assert.equal(result.exitCode,1);assert.match(output,/Application components are supplied through devneya releases/);
+ assert.equal(result.exitCode,1);assert.match(output,/Application components are supplied through dev-mix releases/);
  assert.deepEqual(readdirSync(root),before);assert.equal(existsSync(join(root,'nonexistent-profile')),false);
 });
 test('bundled workspace manifests name the actual embedded sibling versions',()=>{

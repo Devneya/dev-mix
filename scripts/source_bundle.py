@@ -91,7 +91,7 @@ def build(rows, cache, candidate):
     files = {'source-manifest.json':receipt}
     files.update({'archives/'+row['archive']:cache/row['archive'] for row in rows})
     files.update({'third_party/'+file.relative_to(ROOT/'third_party').as_posix():file for file in (ROOT/'third_party').rglob('*') if file.is_file()})
-    dest = out/f'devneya-v{CONFIG["version"]}-native-sources.tar.gz'
+    dest = out/f'dev-mix-v{CONFIG["version"]}-native-sources.tar.gz'
     with dest.open('wb') as output, gzip.GzipFile(filename='',fileobj=output,mode='wb',mtime=timestamp,compresslevel=1) as compressed, tarfile.open(fileobj=compressed,mode='w|') as archive:
         for name,file in sorted(files.items()):
             info = tarfile.TarInfo(name)

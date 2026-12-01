@@ -1,4 +1,4 @@
-module github.com/Devneya/tui
+module github.com/Devneya/dev-mix
 
 go 1.27.2
 

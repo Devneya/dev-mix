@@ -12,7 +12,7 @@ class ReleaseGates(unittest.TestCase):
     def fixture(self):
         identity={'sourceCommit':'a'*40,'target':'linux-x64','abi':'glibc-2.35','payloadFormatVersion':1,'lockfileSha256':sha(ROOT/'runtime/package-lock.json'),'integrationPatchSha256':sha(ROOT/'patches/integration.json'),'nodeArchiveSha256':json.loads((ROOT/'node-checksums.json').read_text())['node-v24.22.0-linux-x64.tar.xz'],'payloadSha256':'d'*64}
         full=hashlib.sha256(json.dumps(identity,sort_keys=True,separators=(',',':')).encode()).hexdigest()
-        m={'product':'devneya','version':'0.1.0','buildId':full[:20],'fullIdentity':full,'identity':identity,'target':'linux-x64','sourceCommit':'a'*40,'nodeVersion':'24.22.0','dshVersion':'0.2.0-rc.2','tuiVersion':'0.15.0','releaseEligible':True}
+        m={'product':'dev-mix','version':'0.1.0','buildId':full[:20],'fullIdentity':full,'identity':identity,'target':'linux-x64','sourceCommit':'a'*40,'nodeVersion':'24.22.0','dshVersion':'0.2.0-rc.2','tuiVersion':'0.15.0','releaseEligible':True}
         spec=json.loads((ROOT/'tests/scenarios.json').read_text())
         r={'buildId':m['buildId'],'sourceCommit':m['sourceCommit'],'target':'linux-x64','binarySha256':'b'*64,'passed':True,'scenarios':[{'scenario':k,'pass':True,'buildId':m['buildId'],'sourceCommit':m['sourceCommit'],'target':'linux-x64','durationMs':1,'actualResult':'observed','expectedResult':v} for k,v in spec.items()]}
         return m,r

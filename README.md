@@ -1,48 +1,44 @@
-# devneya
+# dev-mix
 
-devneya is a self-contained terminal interface for DeepSeek Harness (DSH). The [v0.1.0 release](https://github.com/Devneya/tui/releases/tag/v0.1.0) embeds an ordinary Node runtime and the frozen application dependencies inside one executable for each supported platform.
+dev-mix is a self-contained terminal coding harness built on DeepSeek Harness and Chimney TUI. This repository continues the [original TUI project](https://github.com/Devneya/tui). Its [MIT-era binaries, checksums and matching native sources](https://github.com/Devneya/tui/releases/tag/v0.1.0) remain available together.
 
-Linux and macOS x64/arm64 each passed all 29 mandatory finished-executable acceptance scenarios in the [release workflow](https://github.com/Devneya/tui/actions/runs/38966604548). Windows was omitted because native DLL qualification failed.
-
-Each published platform archive includes a build manifest, an SBOM, license notices, and its finished-executable acceptance report. The release also supplies `SHA256SUMS`, signed build provenance, and native-library corresponding sources.
-
-The selected build uses Chimney `@deepseek-harness-tui/dsh-tui@0.15.0` and DSH `@deepseek-ai/dsh@0.2.0-rc.2`. DSH RC.2 is a prerelease explicitly accepted for this build; it is not stable.
+Devneya licenses its dev-mix code under the [Apache License 2.0](LICENSE). Bundled dependencies, assets, and upstream code in patched files retain their respective licenses. The original TUI release remains available under its original terms.
 
 ## Download and start
 
-Download the archive for your operating system and CPU from [GitHub Releases](https://github.com/Devneya/tui/releases), extract it, and run the executable from your project directory. The executable is named `devneya` on Linux and macOS, and `devneya.exe` on Windows.
+When a dev-mix release is available, download the archive for your operating system and CPU from [GitHub Releases](https://github.com/Devneya/dev-mix/releases), extract it, and run the executable from your project directory. The executable is named `dev-mix` on Linux and macOS, and `dev-mix.exe` on Windows.
 
 ```sh
 cd /path/to/project
-./devneya
+./dev-mix
 ```
 
 For a qualified Windows preview build, when available, open a terminal in the project and run:
 
 ```powershell
 cd C:\path\to\project
-.\devneya.exe
+.\dev-mix.exe
 ```
 
 The current directory becomes the workspace. First launch opens the TUI without downloading packages. Use `/provider` to configure an inference provider and `/model` to select a model. You can configure another provider without first entering a DeepSeek API key. Inference requires a configured provider or local model server.
 
 ## Commands
 
-The v0.1.0 command line is:
+The dev-mix command line is:
 
 ```text
-devneya [--cwd DIR] [--resume ID]
-devneya --version
-devneya --help
-devneya doctor [--json]
-devneya repair
+dev-mix [--cwd DIR] [--resume ID]
+dev-mix --version
+dev-mix --help
+dev-mix doctor [--json]
+dev-mix repair
 ```
 
-`--cwd DIR` chooses the project workspace. Without it, devneya uses the current directory. `--resume ID` resumes a saved session by ID. In the TUI, `/resume` opens the session browser so you can select a saved session. `doctor` reports embedded versions, platform, application paths, missing optional tools, and validation problems. `doctor --json` writes the same diagnostics in JSON without exposing credentials. `repair` rebuilds the extracted application runtime from the copy embedded in the executable; it preserves profiles, credentials, preferences, and sessions.
+`--cwd DIR` chooses the project workspace. Without it, dev-mix uses the current directory. `--resume ID` resumes a saved session by ID. In the TUI, `/resume` opens the session browser so you can select a saved session. `doctor` reports embedded versions, platform, application paths, missing optional tools, and validation problems. `doctor --json` writes the same diagnostics in JSON without exposing credentials. `repair` rebuilds the extracted application runtime from the copy embedded in the executable; it preserves profiles, credentials, preferences, and sessions.
 
 ## Application data
 
-All devneya-owned files live under one application root. Set `DEVNEYA_HOME` to an absolute, private directory to choose another root. The root cannot be a filesystem root or your home directory. An existing nonempty directory without devneya's ownership marker is refused, so devneya will not claim unrelated files.
+All dev-mix-owned files live under one application root. Set `DEVNEYA_HOME` to an absolute, private directory to choose another root. The root cannot be a filesystem root or your home directory. An existing nonempty directory without dev-mix's ownership marker is refused, so dev-mix will not claim unrelated files.
 
 | Platform | Default application root |
 |---|---|
@@ -64,13 +60,13 @@ The root separates replaceable runtime files from user data:
 
 DSH-owned profiles and provider credentials are kept beneath `data/`; TUI preferences are kept separately in `tui/`.
 
-The project workspace stays in the directory you selected. devneya does not reuse or modify an existing DSH installation, global packages, package-manager caches, or shell configuration.
+The project workspace stays in the directory you selected. dev-mix does not reuse or modify an existing DSH installation, global packages, package-manager caches, or shell configuration.
 
 ## Update and uninstall
 
 To update, replace the whole executable with the executable from a newer qualified release. Its embedded build identity selects the extracted runtime while the application root keeps profiles, credentials, preferences, and sessions separately. Use `repair` when the extracted runtime is damaged; it does not erase application data.
 
-To uninstall, remove the executable and its downloaded archive. This leaves the application root in place. Removing the root also deletes devneya's settings, credentials, caches, logs, sessions, and extracted runtime. Project files remain in their workspace directories.
+To uninstall, remove the executable and its downloaded archive. This leaves the application root in place. Removing the root also deletes dev-mix's settings, credentials, caches, logs, sessions, and extracted runtime. Project files remain in their workspace directories.
 
 ## External tools and optional capabilities
 

@@ -7,16 +7,16 @@ import (
 	"path/filepath"
 )
 
-const Help = `devneya — DSH and Chimney with an embedded application runtime
+const Help = `dev-mix — DSH and Chimney with an embedded application runtime
 Usage:
-  devneya [--cwd DIRECTORY] [--resume SESSION_ID]
-  devneya --version
-  devneya --help
-  devneya doctor [--json]
-  devneya repair
+  dev-mix [--cwd DIRECTORY] [--resume SESSION_ID]
+  dev-mix --version
+  dev-mix --help
+  dev-mix doctor [--json]
+  dev-mix repair
 
 Configure providers with /provider, models with /model, sessions with /resume.
-Updates: https://github.com/Devneya/tui/releases
+Updates: https://github.com/Devneya/dev-mix/releases
 `
 
 type Options struct {
@@ -41,7 +41,7 @@ func Parse(args []string, cwd string) (Options, error) {
 			if len(args) == 2 && args[1] == "--json" {
 				o.JSON = true
 			} else if len(args) != 1 {
-				return o, fmt.Errorf("usage: devneya doctor [--json]")
+				return o, fmt.Errorf("usage: dev-mix doctor [--json]")
 			}
 			return o, nil
 		}
@@ -74,12 +74,12 @@ func Parse(args []string, cwd string) (Options, error) {
 func Run(args []string, stdout, stderr io.Writer) int {
 	cwd, err := os.Getwd()
 	if err != nil {
-		fmt.Fprintln(stderr, "devneya:", err)
+		fmt.Fprintln(stderr, "dev-mix:", err)
 		return 1
 	}
 	o, err := Parse(args, cwd)
 	if err != nil {
-		fmt.Fprintln(stderr, "devneya:", err)
+		fmt.Fprintln(stderr, "dev-mix:", err)
 		fmt.Fprint(stderr, Help)
 		return 2
 	}
