@@ -19,6 +19,11 @@
 - Native CI now sets `DEVNEYA_ACCEPTANCE_TMP` to the checkout's ignored `.build/acceptance-tmp` on every target. The approval destination remains outside the independently initialized Git workspace and outside permitted OS temp roots. All sandbox-denial, real approval-dialog, deny/no-side-effect and allow/write checks remain intact. Product runtime permissions and upstream files are unchanged.
 - Local targeted check against the previously qualified executable: fresh root, no system runtime, real provider setup, and real approval deny/allow all pass **4/4, zero cleanup failures** with fixture storage outside `/tmp`. This is a focused fixture check, not new release qualification. Workflow lint and release-input validation pass. The parent of this checkpoint contains both frozen-download corrections, so rollback builds receive them too.
 
+## v0.2.0 Step 4 — Windows UTF-8 build mode, 2026-12-02
+
+- Follow-up CI `46927384177` on `7b68e69ed5e4ddfcefd9b2d99fada83aa4107a76` passed unit checks and cleared the Windows archive-cache race. Windows then failed while reading an unmodified multilingual npm package.json with the platform's legacy code page (`UnicodeDecodeError`, byte 0x8d).
+- The Windows workflow now sets `PYTHONUTF8=1` for the whole native job, including parent builds, source metadata, inventory and qualification reporting. Published bytes remain unchanged; no upstream patch/fork or Windows qualification bypass is introduced. Workflow lint and release-input validation pass, and the local interpreter confirms UTF-8 mode. This early follow-up is superseded by the new main-push run before qualification is claimed.
+
 ## v0.2.0 Step 3 — local preparation, 2026-12-02
 
 The zero-patch migration and local Step 3 qualification are complete. Required GitHub Actions native qualification and nonpublishing assembly are still pending; no v0.2.0 tag has been created or pushed.

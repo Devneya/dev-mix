@@ -120,6 +120,9 @@ jobs:
   windows:
     needs: unit
     runs-on: windows-2025
+    env:
+      # Registry manifests and committed metadata use UTF-8 on every target.
+      PYTHONUTF8: '1'
     timeout-minutes: 75
     continue-on-error: true
     outputs:
