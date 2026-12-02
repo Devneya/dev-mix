@@ -59,12 +59,14 @@ function fixture() {
   let field;
   let releasedViews = 0;
   let releasedFields = 0;
+  let token = 0;
   ctx.tuiStatus = {
     registerView(descriptor) { view = descriptor; return () => { view = undefined; releasedViews++; }; },
     setField(_key, text, options) {
       assert.equal(options.maxCells, 16);
+      const current = ++token;
       field = text;
-      return () => { field = undefined; releasedFields++; };
+      return () => { if (token === current) field = undefined; releasedFields++; };
     },
   };
   const states = createStateStore();

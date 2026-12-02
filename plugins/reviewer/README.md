@@ -135,19 +135,49 @@ ln -s /absolute/path/to/pinned-install/node_modules ./node_modules
 npm test
 ```
 
-`npm run test:unit` exercises routing, verdicts, scheduler ownership,
-cancellation and state. `npm run test:integration` exercises the real profile
-loader, AgentLoop, loopback SSE provider, disk-backed session resume and
-Chimney rendering. Test data uses temporary directories and a local placeholder
-key. Nothing reads a user's provider configuration. No real-provider quality,
-interactive PTY behavior or standalone-release qualification is claimed.
+`npm test` runs **134 tests: 92 unit and 42 integration**. The original Stage 2A
+test files remain unchanged (64 unit + 22 integration); Stage 2B adds 28 unit
+and 20 integration tests. `npm run test:unit`, `npm run test:integration` and
+`npm run test:ui` select those groups.
 
-The Stage 2A suite has **86 tests: 64 unit tests and 22 live integration tests**.
-The integration tests launch fresh DSH profiles in child processes with private
-temporary homes, use only a loopback SSE provider, and remove their session data
-on completion. Cold tests close the live persistence handle, start another
-process, call `ctx.agents.resume()`, then use Chimney's `translateReplay()`,
-projection and actual `TeamMessageBubble` component. They compare live/cold
-sender, text and rendered output and assert zero additional inference calls.
-The mock model capacity is borrowed from the installed upstream catalog;
-test fixtures do not impose an invented generation ceiling or watchdog timer.
+Core integration tests launch fresh DSH profiles in child processes with private
+temporary homes and a loopback SSE provider. Cold tests close the live
+persistence handle, start another process, call `ctx.agents.resume()`, then use
+Chimney's `translateReplay()`, projection and actual `TeamMessageBubble`.
+They compare live/cold rendering and assert zero additional inference calls.
+The mock model capacity comes from the installed upstream catalog; the core
+fixtures impose no invented generation ceiling or inference watchdog.
+
+UI integration tests use the real 0.20.2 scene/status/Settings services, normal
+manifest admission, DSH command execution and revision-fenced native Settings
+writes. The actual host React, themed UI, Ink reconciler, input decoder and
+screen buffers run against isolated terminal streams. Tests send Up/Down,
+Enter and Esc bytes; exercise all roles, route-specific effort previews,
+late-preview isolation, inheritance reset and busy/error paths; reload saved
+settings in a new process; and unload the plugin with zero remaining views,
+fields, sections, commands or session-switch subscriptions. Status rendering
+uses controlled snapshots for each phase; a real channel switch separately
+checks the actual reviewer's foreground binding.
+
+`npm run test:headless` reruns **all 86 original Stage 2A tests** with the
+Chimney extension, scene, settings-section and plugin-host rows disabled and
+their absence explicitly checked. A separate UI integration case also loads
+a DSH-only profile with no Chimney bundle. Commands and Settings remain optional
+DSH services; unit tests exercise complete absence of every UI-facing service.
+
+Verify the pinned installation against cached, official npm tarballs:
+
+```sh
+REVIEWER_UPSTREAM_ROOT=/absolute/path/to/pinned-install npm run test:integrity
+```
+
+The six integrity tests read `package-lock.json` plus `evidence/*.tgz`, verify
+each archive's original npm integrity, and compare every published file byte
+for byte (4,270 files for the qualified install). Set
+`REVIEWER_UPSTREAM_TARBALLS` if the archives are in another directory. The check
+reads the installation and never rewrites it or downloads dependencies.
+
+Test data uses temporary directories and a local placeholder key; no test reads
+a user's provider configuration. Real-provider review quality, a complete
+interactive Chimney PTY boot and standalone-release/platform qualification
+remain outside these test receipts.

@@ -152,6 +152,7 @@ export async function runCase(t, mode, options = {}) {
       DSH_HOME: join(root, 'dsh'), DSH_AGENTS_HOME: join(root, 'agents'),
       DSH_TELEMETRY_DISABLED: '1', DSH_TUI_LANG: 'en', DSH_TUI_THEME: 'dark',
       REVIEWER_FIXTURE_KEY: 'local-loopback-placeholder',
+      REVIEWER_TEST_HEADLESS: process.env.REVIEWER_TEST_HEADLESS ?? '',
     };
     child = fork(workerPath, [JSON.stringify({ ...options, root, phase, sessionId, baseURL })],
       { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe', 'ipc'], execArgv: [] });

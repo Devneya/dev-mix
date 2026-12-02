@@ -53,8 +53,11 @@ export function registerStatus(ctx, reviewer, model) {
     const next = statusContent(binding === undefined ? undefined : reviewer.getSessionState(binding), model.config().enabled, human?.seq);
     const key = `${next.field}:${next.tone}`;
     if (fieldKey !== key) {
-      disposeField?.();
+      const previous = disposeField;
       disposeField = status.setField?.('devneya-reviewer', next.field, { maxCells: 16, tone: next.tone, slot: 'left-tail' }, ctx);
+      // Replacing before releasing preserves the host's footer insertion order;
+      // its token-aware old disposer cannot clear the new write.
+      previous?.();
       fieldKey = key;
     }
     if (JSON.stringify(content) !== JSON.stringify(next)) {

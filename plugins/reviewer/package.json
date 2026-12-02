@@ -13,8 +13,11 @@
   "dsh": { "bundle": { "patch": "./cordis.patch.yml" } },
   "scripts": {
     "test": "node --test test/*.test.js",
-    "test:unit": "node --test test/config.test.js test/runner.test.js test/scheduler.test.js",
-    "test:integration": "node --test test/integration.test.js"
+    "test:unit": "node --test test/config.test.js test/runner.test.js test/scheduler.test.js test/ui.test.js",
+    "test:integration": "node --test test/integration.test.js test/ui.integration.test.js",
+    "test:ui": "node --test test/ui.test.js test/ui.integration.test.js",
+    "test:headless": "node test/headless.js",
+    "test:integrity": "node --test test/upstream-integrity.js"
   },
   "dependencies": { "@deepseek-ai/schemastery": "3.19.0" },
   "peerDependencies": { "@deepseek-ai/dsh": "0.2.2-rc.5" },

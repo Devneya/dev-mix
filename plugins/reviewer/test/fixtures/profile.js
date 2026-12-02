@@ -81,6 +81,8 @@ export async function makeProfile(root, baseURL, config) {
   }]));
   await writeFile(join(dir, 'cordis.patch.yml'), JSON.stringify([
     ...disabled.map(id => ({ id, disabled: true })),
+    ...process.env.REVIEWER_TEST_HEADLESS === '1' ? ['dsh-tui-extensions', 'dsh-tui-scenes',
+      'dsh-tui-settings-sections', 'dsh-tui-plugin-host'].map(id => ({ id, disabled: true })) : [],
     { id: 'llm-pi-ai', config: { providers } },
     { id: 'devneya-reviewer', config: config ?? { enabled: true } },
   ], null, 2));

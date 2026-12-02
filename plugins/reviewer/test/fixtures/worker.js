@@ -22,6 +22,11 @@ try {
     resolvedProfile: { profile, installAnchor: join(pluginRoot, 'package.json') } }));
   const reviewer = ctx.get('reviewer');
   if (!reviewer) throw new Error('The reviewer bundle did not activate');
+  if (process.env.REVIEWER_TEST_HEADLESS === '1') {
+    for (const name of ['tuiStatus', 'tuiScenes', 'tuiSettingsSections', 'tuiPluginHost']) {
+      if (ctx.get(name, false)) throw new Error(`Headless regression fixture unexpectedly mounted ${name}`);
+    }
+  }
   const toolGate = Promise.withResolvers();
   let agent;
   let handle;
