@@ -336,6 +336,29 @@ test('DecisionEvents admission catches up on lifecycle events and rebinds a repl
   assert.equal(releases, 2);
 });
 
+test('fresh caller proxies preserve permanent-denial latching until the public host generation changes', async () => {
+  const ctx = fakeContext();
+  let generation = 'host-one';
+  let attempts = 0;
+  const warnings = [];
+  ctx.logger = { warn: message => warnings.push(message) };
+  ctx.get = name => name === 'tuiPluginHost' ? {
+    generationId: generation,
+    subscribeDecision() { attempts++; throw new Error('DecisionEvents contract refused'); },
+  } : ctx[name];
+  const model = createUiModel(ctx, () => ({ enabled: true }), { watchSwitches: true });
+  await tick();
+  for (let count = 0; count < 10; count++) { ctx.emit('internal/status', {}); await tick(); }
+  assert.equal(attempts, 1);
+  assert.equal(warnings.length, 1);
+  assert.match(model.switchError, /DecisionEvents contract refused/);
+  generation = 'host-two';
+  ctx.emit('internal/service', 'tuiPluginHost'); await tick();
+  assert.equal(attempts, 2);
+  assert.equal(warnings.length, 2);
+  model.dispose();
+});
+
 test('timer admission during normal startup never flashes or logs an unavailable warning', async t => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   const ctx = fakeContext();
@@ -393,7 +416,7 @@ test('disposing while a service admission check is queued prevents any late subs
 test('missing DecisionEvents identity bounds timer retries and recovers after delayed root admission', async t => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   const ctx = fakeContext();
-  ctx.get = name => ctx[name];
+  ctx.get = name => name === 'tuiPluginHost' ? { ...ctx[name], generationId: 'late-host' } : ctx[name];
   let attempts = 0;
   let admitted = false;
   let switched;

@@ -4,17 +4,29 @@
   "description": "Read-only shared-evidence reviewer for DSH and Chimney",
   "license": "Apache-2.0",
   "type": "module",
-  "engines": { "node": ">=24.9.0" },
+  "engines": {
+    "node": ">=24.9.0"
+  },
   "exports": {
     ".": "./src/index.js",
     "./package.json": "./package.json"
   },
-  "files": ["src/", "cordis.patch.yml", "dsh-plugin.json", "README.md", "LICENSE"],
-  "dsh": { "bundle": { "patch": "./cordis.patch.yml" } },
+  "files": [
+    "src/",
+    "cordis.patch.yml",
+    "dsh-plugin.json",
+    "README.md",
+    "LICENSE"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
   "scripts": {
     "test": "node --test test/*.test.js",
     "test:unit": "node --test test/config.test.js test/runner.test.js test/scheduler.test.js test/ui.test.js",
-    "test:integration": "node --test test/integration.test.js test/ui.integration.test.js test/lifecycle.integration.test.js",
+    "test:integration": "node --test test/admission.test.js test/integration.test.js test/ui.integration.test.js test/lifecycle.integration.test.js",
     "test:ui": "node --test test/ui.test.js test/ui.integration.test.js",
     "test:headless": "node test/headless.js",
     "test:integrity": "node --test test/upstream-integrity.js"

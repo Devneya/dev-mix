@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { selectRoute } from './config.js';
+import { AsyncResource } from 'node:async_hooks';
 export const SETTINGS_ID = 'devneya-reviewer';
 export const SCENE_ID = 'devneya-mix';
 
@@ -27,28 +28,32 @@ export function roleText(override, working) {
 
 /** Cordis filters service notifications to the caller's isolation scope. */
 export function watchService(ctx, name, bind) {
+  // Cordis notifications may execute inside a sibling activation. Preserve
+  // this plugin's own activation for authenticated host registrations.
+  const activation = new AsyncResource('devneya-reviewer-service');
   let value;
   let release;
   const refresh = () => {
-    const next = optional(ctx, name);
+    const next = activation.runInAsyncScope(() => optional(ctx, name));
     if (value === next) return;
     release?.();
     value = next;
-    release = next ? bind() : undefined;
+    release = next ? activation.runInAsyncScope(bind) : undefined;
   };
   const off = ctx.on('internal/service', changed => { if (changed === name) refresh(); });
   refresh();
-  return () => { off(); release?.(); };
+  return () => { off(); release?.(); activation.emitDestroy(); };
 }
 
 /** Shared volatile config + foreground binding for the status, command and scene. */
 export function createUiModel(ctx, readConfig, { watchSwitches = false } = {}) {
+  const activation = new AsyncResource('devneya-reviewer-ui');
   const listeners = new Set();
   const off = [];
   let version = 0;
   let sessionId;
   let disposed = false;
-  let switchHost;
+  let switchGeneration;
   let releaseSwitch;
   let switchError;
   let switchFailed = false;
@@ -95,19 +100,25 @@ export function createUiModel(ctx, readConfig, { watchSwitches = false } = {}) {
     queueMicrotask(() => {
       switchScheduled = false;
       if (disposed) return;
-      const host = optional(ctx, 'tuiPluginHost');
-      if (host !== switchHost) {
+      const { host, generation } = activation.runInAsyncScope(() => {
+        const host = optional(ctx, 'tuiPluginHost');
+        // Cordis returns fresh caller-bound proxies for this traceable service.
+        // The public generation identifies its actual lifetime. Minimal hosts
+        // without that contract retain their stable object-identity behavior.
+        return { host, generation: host?.generationId ?? host };
+      });
+      if (generation !== switchGeneration) {
         clearTimeout(admissionTimer); admissionTimer = undefined; admissionDeadline = undefined;
         releaseSwitch?.(); releaseSwitch = undefined;
-        switchHost = host; switchFailed = false; switchError = undefined;
+        switchGeneration = generation; switchFailed = false; switchError = undefined;
         emit();
       }
       if (!host?.subscribeDecision || releaseSwitch || switchFailed) return;
       try {
-        releaseSwitch = host.subscribeDecision(ctx, 'tui/session-switched', event => {
+        releaseSwitch = activation.runInAsyncScope(() => host.subscribeDecision(ctx, 'tui/session-switched', event => {
           const item = ctx.agents.list().find(item => String(item.session.id) === String(event.sessionId));
           if (!item || foreground(item)) activate(event.sessionId);
-        });
+        }));
         switchError = undefined;
         clearTimeout(admissionTimer); admissionTimer = undefined;
       } catch (error) {
@@ -173,6 +184,7 @@ export function createUiModel(ctx, readConfig, { watchSwitches = false } = {}) {
       clearTimeout(admissionTimer);
       releaseSwitch?.();
       for (const release of off.reverse()) release?.();
+      activation.emitDestroy();
       listeners.clear();
     },
   };
