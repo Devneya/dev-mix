@@ -13,6 +13,12 @@
 - Frozen archive downloads now retry transient transport errors, HTTP 429 and server errors at most three times with 2/4-second backoff. Each attempt uses a new temporary file and exact committed SHA-512 SRI; integrity failures and other HTTP client errors remain fatal. No upstream files or dependency selections change.
 - Pinned Python 3.14.4: **50/50 tests pass**, including recovery, bounded exhaustion, temporary-file cleanup and nonretryable integrity failure; release-input validation and diff checks pass. The original run is retained for remaining native diagnostics before pushing these corrections. No release tag exists.
 
+## v0.2.0 Step 4 — approval fixture outside permitted temp roots, 2026-12-02
+
+- Initial run `46923903410` reached **31/32** packaged scenarios on Linux ARM64, with zero cleanup failures. The approval probe wrote under the OS `/tmp` tree, which workspace-write intentionally permits. The first unapproved write therefore succeeded, and the fixture's required sandbox-denial assertion correctly rejected the scenario; no platform is qualified from that failed run. macOS ARM64 also hit the registry read timeout during its clean parent build.
+- Native CI now sets `DEVNEYA_ACCEPTANCE_TMP` to the checkout's ignored `.build/acceptance-tmp` on every target. The approval destination remains outside the independently initialized Git workspace and outside permitted OS temp roots. All sandbox-denial, real approval-dialog, deny/no-side-effect and allow/write checks remain intact. Product runtime permissions and upstream files are unchanged.
+- Local targeted check against the previously qualified executable: fresh root, no system runtime, real provider setup, and real approval deny/allow all pass **4/4, zero cleanup failures** with fixture storage outside `/tmp`. This is a focused fixture check, not new release qualification. Workflow lint and release-input validation pass. The parent of this checkpoint contains both frozen-download corrections, so rollback builds receive them too.
+
 ## v0.2.0 Step 3 — local preparation, 2026-12-02
 
 The zero-patch migration and local Step 3 qualification are complete. Required GitHub Actions native qualification and nonpublishing assembly are still pending; no v0.2.0 tag has been created or pushed.

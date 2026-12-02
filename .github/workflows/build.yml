@@ -92,6 +92,10 @@ jobs:
       - name: Install test-only PTY dependency
         run: npm --prefix tests ci --strict-peer-deps --strict-allow-scripts --no-audit --no-fund
       - name: Accept the finished executable
+        env:
+          # /tmp is intentionally writable under workspace-write. Keep the
+          # outside-workspace approval probe outside that permitted root.
+          DEVNEYA_ACCEPTANCE_TMP: ${{ github.workspace }}/.build/acceptance-tmp
         run: node tests/acceptance.mjs --target '${{ matrix.target }}' --directory 'dist/${{ matrix.target }}'
       - name: Assemble accepted platform archive
         run: python scripts/package_release.py --target '${{ matrix.target }}'
@@ -142,6 +146,8 @@ jobs:
       - id: test_dependencies
         run: npm --prefix tests ci --strict-peer-deps --strict-allow-scripts --no-audit --no-fund
       - id: acceptance
+        env:
+          DEVNEYA_ACCEPTANCE_TMP: ${{ github.workspace }}/.build/acceptance-tmp
         run: node tests/acceptance.mjs --target windows-x64 --directory dist/windows-x64
       - id: package
         run: python scripts/package_release.py --target windows-x64
