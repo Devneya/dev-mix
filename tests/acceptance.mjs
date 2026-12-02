@@ -306,7 +306,9 @@ try{
   assert.match(resultText(requests),/started subagent/,'rc.5 starts managed asynchronous children');
   await wait(()=>provider.requests.slice(index).some(isChildRequest));
   await wait(()=>provider.requests.slice(index).some(r=>r.kind==='main'&&!isChildRequest(r)&&(r.body?.messages??[]).some(m=>m.role==='user'&&JSON.stringify(m.content).includes('DEVNEYA_CHILD_COMPLETE')&&!JSON.stringify(m.content).includes('DEVNEYA_CHILD_TURN:'))));
-  await terminal.until(/DEVNEYA_CHILD_COMPLETE/);
+  // rc.5 keeps child text in a collapsible Subagent row. The parent-wire
+  // assertion above proves delivery; the collapsed UI reports completion.
+  await terminal.until(/Subagent:[^\n]*completed/);
   await terminal.until(t=>!t.screen.text().toLowerCase().includes('esc to interrupt'));
   assert.equal(provider.requests.slice(index).filter(isChildRequest).length,1,'Child must complete exactly one actual inference turn');
  });
