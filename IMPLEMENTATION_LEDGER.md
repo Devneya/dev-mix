@@ -1,6 +1,12 @@
 # Implementation ledger — dev-mix
 
 
+## v0.2.0 Step 4 — externally blocked after local repair, 2026-12-02
+
+- Corrected implementation `3b0dd061f5b62bea20074a3a8a8ab94b24b2fe1c` is pushed to main. At 18:24 UTC its push was present through the commit API, but no check suite or CI run had been created. Repository Actions is enabled, CI is active, and authentication is a user credential. GitHub reports an ongoing [Actions/webhooks incident](https://www.githubstatus.com/incidents/121bhnw0ptrb), including workflow runs that may be delayed or fail to start; the status API reports Actions as a major outage. This is an external service block, not permission to bypass qualification.
+- Release publication remains incomplete. The last fully qualified source is `29bb81037a0c076943112ac3de4f77049e46554b`, CI `46927846755` with four native 32/32 receipts and successful assembly. The existing unpublished v0.2.0 tag still has annotated object `eba35f880ef41c7228e2f0b9b7e96e54154ed7eb` and points to that source. First release run `46935140848` is cancelled after its first-party PTY failure. The release-by-tag API returns HTTP 404; **no GitHub Release or assets are published**.
+- The user requested stopping on an external Actions/runner/token issue that cannot be repaired here. No tag refresh or publication is attempted during this block. The following documentation checkpoint does not change the repaired test or runtime; the exact resulting origin/main HEAD must still pass all four required native targets and nonpublishing assembly before any unpublished-tag refresh. The exact old-object lease and absence-of-release checks remain required.
+
 ## v0.2.0 Step 4 — qualified first tag; restart fixture correction, 2026-12-02
 
 - Source `29bb81037a0c076943112ac3de4f77049e46554b` passed CI [46927846755](https://github.com/Devneya/dev-mix/actions/runs/46927846755): Go race/vet, 50 Python tests, 97 launcher/terminal tests, 211 reviewer tests, 12 official-runtime tests, **32/32 packaged scenarios on every required native target**, zero cleanup failures, and nonpublishing assembly job `143654195187`. Windows reached native DLL qualification and was omitted for unbundled msvcp140.dll, vcruntime140.dll and vcruntime140_1.dll. Exact remote main/HEAD/CI equality, all four downloaded reports, clean source, version validation and absence of an existing release were checked before tagging.
