@@ -6,17 +6,19 @@ inline status, native Settings and the `/mix` role picker. Standalone
 executable packaging is separate.
 
 For local development, run the launcher from your project directory (Node
->=24.9.0 and npm required):
+>=24.9.0, npm and POSIX `flock` required):
 
 ```sh
 node /absolute/path/to/dev-mix/scripts/dev-mix-local.mjs
 ```
 
 Use `--help` for all options, `--prepare` to install without launching,
-`--refresh` to replace the pinned runtime, `--cwd /path/to/project` to select a
+`--refresh` to publish a new pinned runtime generation, `--cwd /path/to/project` to select a
 workspace, and `--resume SESSION_ID` to reopen a saved session. The default
 workspace is the invoking directory; Chimney applies its normal git-worktree
-root selection. For example, from the dev-mix checkout:
+root selection: a directory inside a Git worktree starts at that worktree’s
+root, while a directory outside Git stays as supplied. `--cwd` is validated
+before preparation or installation. For example, from the dev-mix checkout:
 
 ```sh
 node scripts/dev-mix-local.mjs --help
@@ -29,18 +31,31 @@ node scripts/dev-mix-local.mjs --resume SESSION_ID
 `$XDG_DATA_HOME/dev-mix-local` (absolute XDG path) or
 `~/.local/share/dev-mix-local`. The launcher rejects relative overrides, home
 itself, source-checkout paths, and DSH/release data paths or symlink aliases.
-It refuses nonempty directories it does not own. It never uses `DEVNEYA_HOME`
+It validates marker contents and requires existing managed directories to be
+owned by the current user, private (0700), and free of symlinks. Protected data
+cannot contain the local root or be contained by it. It refuses nonempty
+directories it does not own. It never uses `DEVNEYA_HOME`
 or the existing `~/.dsh` installation for this runtime.
 
 Official DSH/dsh-base **0.2.2-rc.5**, Chimney **0.20.2**, and Schemastery
-**3.19.0** install under `<DEV_MIX_HOME>/runtime`; the reviewer is file-linked
-from this checkout. Repeat launches reuse that installation. Registry access is
+**3.19.0** install under `<DEV_MIX_HOME>/runtime/g-<manifest-hash>-<uuid>`; the reviewer is file-linked
+from this checkout. An atomic `runtime/current.json` selects the completed
+generation; each launch binds to that exact path. Refresh never removes old
+generations. They are retained conservatively because running or restarted
+TUIs can still import their assets; no automatic reclamation is attempted.
+The preparation lock is kernel-backed and releases after process death.
+Repeat launches reuse the selected complete installation. Registry access is
 needed for initial preparation/refresh; no dependency directory is created in
 the checkout. Keep the checkout in place while using the linked plugin.
 The profile is `<DEV_MIX_HOME>/data/profiles/dev-mix-local/package.json`.
 Migration retains custom fields/bundles and never writes user
 `cordis.patch.yml` Settings. The child uses `HOME=<root>/home`,
-`DSH_HOME=<root>/data`, and `DSH_TUI_LANG=en`. Provider setup and saved sessions
+`DSH_HOME=<root>/data`, `DSH_TUI_SESSION_ROOT=<root>/data/sessions`, and
+`DSH_TUI_LANG=en`; cache/temp paths also stay under the root. Foreign backend,
+resume, restart and host-entry selectors are cleared only at initial launch.
+Chimney’s internal restart handoffs run inside the child and retain their
+intentional selectors. POSIX signals reach the child process group; signal
+deaths propagate as 128 + signal number and interrupted descendants are cleaned up. Provider setup and saved sessions
 belong to this isolated local home. DSH's unmodified `runProfile()` boots the
 profile; the launcher arms Chimney's official manifest-admission loader on
 that profile root. Shared Schemastery is a host peer, allowing DSH's linked
@@ -194,7 +209,7 @@ of the checkout. After `--prepare`, from the repository root:
 ```sh
 scratch=$(mktemp -d)
 cp -R plugins/reviewer "$scratch/reviewer"
-ln -s /absolute/local-root/runtime/node_modules "$scratch/reviewer/node_modules"
+ln -s /absolute/local-root/runtime/g-<manifest-hash>-<uuid>/node_modules "$scratch/reviewer/node_modules"
 npm --prefix "$scratch/reviewer" test
 rm -rf "$scratch"
 ```
