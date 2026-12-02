@@ -66,24 +66,93 @@ def pe_imports(file):
             imports.add(name(name_rva))
     return machine, sorted(imports)
 
+def selection(file, root, target, magic):
+    """Classify published assets using the pinned packages' actual loader paths.
+
+    Native build outputs still undergo the same ABI checks as shipped prebuilds.
+    In particular, a prebuild is shadowed only when node-pty's earlier candidate
+    exists; an incompatible selected build must fail rather than hide behind it.
+    """
+    relative = file.relative_to(root)
+    if magic[:4] == b'\x7fELF':
+        if not target.startswith('linux'):
+            return 'ELF asset; outside target OS'
+        if len(magic) < 20:
+            raise ValueError('Truncated ELF object: '+str(relative))
+        endian = 'little' if magic[5] == 1 else 'big'
+        if int.from_bytes(magic[18:20],endian) != (62 if target.endswith('x64') else 183):
+            return 'Object is for another CPU architecture'
+        if int.from_bytes(magic[16:18],endian) == 1:
+            return 'Relocatable native build object; not a runtime loadable object'
+    elif magic[:2] == b'MZ':
+        if not target.startswith('windows'):
+            return 'PE asset; outside target OS'
+        if pe_imports(file)[0] != 0x8664:
+            return 'Object is for another CPU architecture'
+    elif magic[:4] in [b'\xcf\xfa\xed\xfe',b'\xfe\xed\xfa\xcf',b'\xca\xfe\xba\xbe',b'\xbe\xba\xfe\xca']:
+        if not target.startswith('darwin'):
+            return 'Mach-O asset; outside target OS'
+        if magic[:4] in [b'\xcf\xfa\xed\xfe',b'\xfe\xed\xfa\xcf']:
+            endian = 'little' if magic[:4] == b'\xcf\xfa\xed\xfe' else 'big'
+            if int.from_bytes(magic[12:16],endian) == 1:
+                return 'Relocatable native build object; not a runtime loadable object'
+    else:
+        return None
+    # These are explicit alternate libc paths in node-addon-system/lib/flock.js,
+    # Koffi src/koffi/index.cjs, and sharp dist/sharp.mjs, not blanket exclusions.
+    if target.startswith('linux'):
+        text = relative.as_posix()
+        if (re.search(r'/@deepseek-ai/node-addon-system-linux-[^/]+/bin/musl/', '/'+text)
+            or re.search(r'/@koromix/koffi-linux-[^/]+/musl_[^/]+/', '/'+text)
+            or re.search(r'/@img/sharp-(?:libvips-)?linuxmusl-[^/]+/', '/'+text)):
+            return 'musl asset; GNU/Linux loaders select the glibc variant'
+    for package in file.parents:
+        if package == root:
+            break
+        if package.name != 'node-pty' or package.parent.name != 'node_modules':
+            continue
+        path = file.relative_to(package).as_posix()
+        if path.startswith('third_party/conpty/'):
+            return 'ConPTY source asset; node-pty loads the copy beside its selected addon'
+        parts = path.split('/')
+        if parts[0] not in ('prebuilds','build') or len(parts)<3:
+            break
+        platform = 'win32' if target.startswith('windows') else target.split('-')[0]
+        arch = target.split('-')[1]
+        if parts[0] == 'prebuilds' and parts[1] != f'{platform}-{arch}':
+            return 'node-pty prebuild for another runtime platform'
+        # lib/utils.js tries Release, Debug, then the native-platform prebuild.
+        # Select each addon independently, as the upstream loader does.
+        addon = file.name if file.suffix == '.node' else ('conpty.node' if platform == 'win32' else 'pty.node')
+        candidates = ['build/Release','build/Debug',f'prebuilds/{platform}-{arch}']
+        chosen = next((p for p in candidates if (package/p/addon).is_file()),None)
+        if chosen and not path.startswith(chosen+'/'):
+            return f'node-pty loader selects {chosen}/{addon} before this asset'
+        break
+    return None
+
 def inventory(root, target):
     root = root.resolve()
     bundled = {}
+    objects = []
     for file in root.rglob('*'):
         if file.is_file() and not file.is_symlink():
-            bundled.setdefault(file.name.lower(), []).append(file.relative_to(root).as_posix())
+            with file.open('rb') as stream:
+                magic = stream.read(20)
+            if magic[:4] not in [b'\x7fELF',b'\xcf\xfa\xed\xfe',b'\xfe\xed\xfa\xcf',b'\xca\xfe\xba\xbe',b'\xbe\xba\xfe\xca'] and magic[:2] != b'MZ':
+                continue
+            reason = selection(file,root,target,magic)
+            objects.append((file,magic,reason))
+            if reason is None:
+                bundled.setdefault(file.name.lower(), []).append(file.relative_to(root).as_posix())
     records = []
-    for file in sorted(root.rglob('*')):
-        if not file.is_file() or file.is_symlink():
+    for file,magic,reason in sorted(objects):
+        if reason:
+            records.append({'file':file.relative_to(root).as_posix(),'selected':False,'reason':reason})
             continue
-        with file.open('rb') as stream:
-            magic = stream.read(20)
         if target.startswith('linux'):
             machine = 62 if target.endswith('x64') else 183
             if magic[:4] != b'\x7fELF' or len(magic)<20 or int.from_bytes(magic[18:20],'little') != machine:
-                continue
-            if any(part == 'musl' or part.startswith('musl_') or 'linuxmusl' in part for part in file.relative_to(root).parts):
-                records.append({'file':file.relative_to(root).as_posix(),'selected':False,'reason':'musl asset; outside GNU/Linux target ABI'})
                 continue
             table = subprocess.run(['objdump','-T',str(file)], capture_output=True,text=True,check=False)
             versions = re.findall(r'GLIBC_([0-9.]+)', table.stdout)
@@ -94,6 +163,8 @@ def inventory(root, target):
                 raise ValueError('Unresolved native dependency: '+str(file.relative_to(root)))
             if deps.returncode and not any(s in dependency_text for s in ['statically linked','not a dynamic executable']):
                 raise ValueError('Cannot inspect native dependencies: '+str(file.relative_to(root)))
+            if table.returncode and not any(s in dependency_text for s in ['statically linked','not a dynamic executable']):
+                raise ValueError('Cannot inspect native symbol versions: '+str(file.relative_to(root)))
             if maximum and version(maximum) > (2,35):
                 raise ValueError(f'{file.relative_to(root)} requires GLIBC_{maximum}, above 2.35 baseline')
             libraries = []
@@ -141,8 +212,8 @@ def inventory(root, target):
             if unknown:
                 raise ValueError(f'Unbundled libraries requiring OS or redistribution qualification for {file.relative_to(root)}: '+', '.join(unknown))
             records.append({'file':file.relative_to(root).as_posix(),'format':'PE','libraries':libraries,'loadQualification':'doctor and ConPTY acceptance required'})
-    if not records:
-        raise ValueError('No native objects inventoried')
+    if not any(row.get('selected',True) for row in records):
+        raise ValueError('No target-native runtime objects inventoried')
     return {'schemaVersion':1,'target':target,'objects':records}
 
 if __name__=='__main__':

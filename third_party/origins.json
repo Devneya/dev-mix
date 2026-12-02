@@ -405,7 +405,8 @@
       "version": "2.4.1",
       "origin": "https://github.com/lovell/libimagequant/archive/v2.4.1.tar.gz",
       "archiveMember": "libimagequant-2.4.1/COPYRIGHT",
-      "sha256": "7391bfbcde4404cefb9849553362c3ab436f929f5cc1abb57071ec045590ee99"
+      "sha256": "7391bfbcde4404cefb9849553362c3ab436f929f5cc1abb57071ec045590ee99",
+      "sourceRevision": "9c6eca0f62c9fe63650c1f15e527bc94b280f4d2"
     },
     {
       "file": "native-licenses/lcms-2.19.1.tar.gz/1d22029abb4f-LICENSE",
@@ -5798,6 +5799,183 @@
       "origin": "https://static.crates.io/crates/zune-jpeg/zune-jpeg-0.5.15.crate",
       "archiveMember": "zune-jpeg-0.5.15/LICENSE-ZLIB",
       "sha256": "d201d14804d3bcd3b944147173175e4abfbd838b7c8069b6bd3452496bf13e6c"
+    }
+  ],
+  "packages": [
+    {
+      "name": "@deepseek-ai/dsh-base",
+      "version": "0.2.2-rc.5",
+      "metadata": "https://registry.npmjs.org/@deepseek-ai/dsh-base/0.2.2-rc.5",
+      "resolved": "https://registry.npmjs.org/@deepseek-ai/dsh-base/-/dsh-base-0.2.2-rc.5.tgz",
+      "integrity": "sha512-wLGNM8LCdGpgqRsxiQdLHLAJ7aoDDiB0XFj09p4lFbycJlW+7qN7IsXLAOcERZ+u3xaWzL22sxPtuGCN/JCQyw==",
+      "repository": {
+        "url": "git+https://github.com/deepseek-ai/deepseek-harness.git",
+        "type": "git",
+        "directory": "packages/bundle/base"
+      },
+      "revision": "9c2670d3bce5275e0d1610272958121af87787bb",
+      "revisionEvidence": "Pinned official DSH release tag; npm metadata does not supply gitHead"
+    },
+    {
+      "name": "@deepseek-ai/dsh",
+      "version": "0.2.2-rc.5",
+      "metadata": "https://registry.npmjs.org/@deepseek-ai/dsh/0.2.2-rc.5",
+      "resolved": "https://registry.npmjs.org/@deepseek-ai/dsh/-/dsh-0.2.2-rc.5.tgz",
+      "integrity": "sha512-cNbp12tLYLUTXaVli7zwwMjzmmEVCD1PRldg4oKtXM4+lFYckcaliMS2PU/FoThB4iAN/fKOSID0nrtRZU4Gjw==",
+      "repository": {
+        "url": "git+https://github.com/deepseek-ai/deepseek-harness.git",
+        "type": "git",
+        "directory": "apps/cli"
+      },
+      "revision": "9c2670d3bce5275e0d1610272958121af87787bb",
+      "revisionEvidence": "Pinned official DSH release tag; npm metadata does not supply gitHead"
+    },
+    {
+      "name": "@deepseek-ai/libreoffice-kit",
+      "version": "0.2.3",
+      "metadata": "https://registry.npmjs.org/@deepseek-ai/libreoffice-kit/0.2.3",
+      "resolved": "https://registry.npmjs.org/@deepseek-ai/libreoffice-kit/-/libreoffice-kit-0.2.3.tgz",
+      "integrity": "sha512-MbpucYPrZpeec/smy7u8Z066JeQU6lMVK6A1oysUv1R/OATDvtlVmrsIlfcIz6bVbfJVpgregIK86dOdat9qdA==",
+      "repository": {
+        "url": "git+https://github.com/deepseek-ai/dsh-libreoffice-kit.git",
+        "type": "git",
+        "directory": "packages/entry"
+      }
+    },
+    {
+      "name": "@deepseek-ai/node-addon-system",
+      "version": "0.1.2",
+      "metadata": "https://registry.npmjs.org/@deepseek-ai/node-addon-system/0.1.2",
+      "resolved": "https://registry.npmjs.org/@deepseek-ai/node-addon-system/-/node-addon-system-0.1.2.tgz",
+      "integrity": "sha512-EFn8K+mXIXiw6s3rxX+cgp2hZTEAQdVIsURhrXnBxycSXvtQ1EQpsSVzoNKtKAQI0I0VqkEcVEjHzS/PeaGsvw==",
+      "repository": {
+        "url": "git+https://github.com/deepseek-harness/deepseek-harness.git",
+        "type": "git",
+        "directory": "native/system/packages/entry"
+      }
+    },
+    {
+      "name": "@deepseek-harness-tui/dsh-tui",
+      "version": "0.20.2",
+      "metadata": "https://registry.npmjs.org/@deepseek-harness-tui/dsh-tui/0.20.2",
+      "resolved": "https://registry.npmjs.org/@deepseek-harness-tui/dsh-tui/-/dsh-tui-0.20.2.tgz",
+      "integrity": "sha512-IREY2vEdz5cdRriiSHjCysOf55u/eRcnrXEarQIn32t+P4fxDZRfixhIbxydij1tUDIZ03A/2Su59xFW3j6IDA==",
+      "repository": {
+        "url": "git+https://github.com/ccch1mneyyy/dsh-TUI.git",
+        "type": "git"
+      },
+      "revision": "55b33aea793f34e3cab48a5579f3e7595031e72e",
+      "revisionEvidence": "npm gitHead"
+    },
+    {
+      "name": "@img/sharp-libvips-linux-x64",
+      "version": "1.3.4",
+      "metadata": "https://registry.npmjs.org/@img/sharp-libvips-linux-x64/1.3.4",
+      "resolved": "https://registry.npmjs.org/@img/sharp-libvips-linux-x64/-/sharp-libvips-linux-x64-1.3.4.tgz",
+      "integrity": "sha512-GJ//SSXbnwSDes02umB3nDJLFcQzw8a18V8fyhqr6tV515tOEMdImjjxj1AoafMRz56F3PHgftnj1QEKSU1zkw==",
+      "repository": {
+        "url": "git+https://github.com/lovell/sharp-libvips.git",
+        "type": "git",
+        "directory": "npm/linux-x64"
+      },
+      "revision": "ebb95f8add54eee8bed840e3fb587e4cbec857d7",
+      "revisionEvidence": "npm gitHead"
+    },
+    {
+      "name": "@vscode/ripgrep",
+      "version": "1.18.0",
+      "metadata": "https://registry.npmjs.org/@vscode/ripgrep/1.18.0",
+      "resolved": "https://registry.npmjs.org/@vscode/ripgrep/-/ripgrep-1.18.0.tgz",
+      "integrity": "sha512-ns5lWe44tSfbTMbVUsyB+I1819PVSw4AdpgK0RNkzfWfwy6+3IUNSxwSrfTno1/oWaS/hERNz+XLWVyga2aJBQ==",
+      "repository": {
+        "url": "git+https://github.com/microsoft/vscode-ripgrep.git",
+        "type": "git"
+      }
+    },
+    {
+      "name": "koffi",
+      "version": "3.1.1",
+      "metadata": "https://registry.npmjs.org/koffi/3.1.1",
+      "resolved": "https://registry.npmjs.org/koffi/-/koffi-3.1.1.tgz",
+      "integrity": "sha512-mRX6AMeeKCxSOeOopqAcLAl5jcNvge7NAG8l7rF/8gGJATI0tdHFYjteIdE0mGOtWdsrJOij+PjnP8Q9c1gwgA==",
+      "repository": {
+        "url": "git+https://github.com/Koromix/koffi.git",
+        "type": "git"
+      }
+    },
+    {
+      "name": "node-addon-native-custom-loader",
+      "version": "0.1.10",
+      "metadata": "https://registry.npmjs.org/node-addon-native-custom-loader/0.1.10",
+      "resolved": "https://registry.npmjs.org/node-addon-native-custom-loader/-/node-addon-native-custom-loader-0.1.10.tgz",
+      "integrity": "sha512-azSNOM5duU5c1ZiwHRr18a5i9dPMUaRbTiYnQB/kUn19uz6JjyLoKHG2gIcbzoHcE+X7gM9W+/V4bzH4jYzTMA==",
+      "repository": {
+        "url": "git+https://github.com/deepseek-ai/dsh-node-addon-require-builtin.git",
+        "type": "git",
+        "directory": "packages/loader"
+      }
+    },
+    {
+      "name": "node-addon-require-builtin",
+      "version": "0.1.10",
+      "metadata": "https://registry.npmjs.org/node-addon-require-builtin/0.1.10",
+      "resolved": "https://registry.npmjs.org/node-addon-require-builtin/-/node-addon-require-builtin-0.1.10.tgz",
+      "integrity": "sha512-oSie9nna4k7/4GVGaLdHeHjZZ16KB5OQa0VnQ8vfIl83c0x6swZrmAqMih6RWq/9/7AdYnuuMXriQndymDEyyA==",
+      "repository": {
+        "url": "git+https://github.com/deepseek-ai/dsh-node-addon-require-builtin.git",
+        "type": "git",
+        "directory": "packages/require-builtin/entry"
+      }
+    },
+    {
+      "name": "node-pty",
+      "version": "1.2.0-beta.15",
+      "metadata": "https://registry.npmjs.org/node-pty/1.2.0-beta.15",
+      "resolved": "https://registry.npmjs.org/node-pty/-/node-pty-1.2.0-beta.15.tgz",
+      "integrity": "sha512-vORSzHXi4Ofl7HemVWpuudLqCPdaQb4LfpRCUpE5HPxhp4JYscl8zZwxh11p26v2wvW24WMwnMfLjhRLixrfxA==",
+      "repository": {
+        "url": "git://github.com/microsoft/node-pty.git",
+        "type": "git"
+      }
+    },
+    {
+      "name": "sharp",
+      "version": "0.35.5",
+      "metadata": "https://registry.npmjs.org/sharp/0.35.5",
+      "resolved": "https://registry.npmjs.org/sharp/-/sharp-0.35.5.tgz",
+      "integrity": "sha512-Ywn4OnzGukp7CDMrp08RQ50YKmuwG47brZgIVPTvBaaAfQlRlygrRqSrxdCiL9M+LlzLBiJ68IR1QqvzHyjC7g==",
+      "repository": {
+        "url": "git+https://github.com/lovell/sharp.git",
+        "type": "git"
+      },
+      "revision": "51a990faa26ade5586a4934ac9673c98d8893326",
+      "revisionEvidence": "npm gitHead"
+    },
+    {
+      "name": "sherpa-onnx-linux-x64",
+      "version": "1.13.8",
+      "metadata": "https://registry.npmjs.org/sherpa-onnx-linux-x64/1.13.8",
+      "resolved": "https://registry.npmjs.org/sherpa-onnx-linux-x64/-/sherpa-onnx-linux-x64-1.13.8.tgz",
+      "integrity": "sha512-6plnhjagsSeTntCgnlag86hWbs/uZE9Crms1LgOb68/1nKsIQjMd+WG519m+aPwT6TrsBOiEMzrx41t8sL5L5g==",
+      "repository": {
+        "url": "git+https://github.com/csukuangfj/sherpa-onnx.git",
+        "type": "git"
+      },
+      "revision": "11afbd009a7f8c08f4bcf2fc1b265d0df4670fbf",
+      "revisionEvidence": "npm gitHead"
+    },
+    {
+      "name": "sherpa-onnx-node",
+      "version": "1.13.8",
+      "metadata": "https://registry.npmjs.org/sherpa-onnx-node/1.13.8",
+      "resolved": "https://registry.npmjs.org/sherpa-onnx-node/-/sherpa-onnx-node-1.13.8.tgz",
+      "integrity": "sha512-MsDMBdhLFTZ1GwvcGSSQhnS7g/EA8OMH6IYysCVUOM7j8Icty9KRc0E6YT1A5fWBsZwRfKOeh88QC95aRvS8ag==",
+      "repository": {
+        "url": "git+https://github.com/csukuangfj/sherpa-onnx.git",
+        "type": "git"
+      },
+      "revision": "11afbd009a7f8c08f4bcf2fc1b265d0df4670fbf",
+      "revisionEvidence": "npm gitHead"
     }
   ]
 }

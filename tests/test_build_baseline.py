@@ -1,4 +1,5 @@
 import json
+import hashlib
 import os
 import shutil
 import subprocess
@@ -41,14 +42,16 @@ class BuildBaselineTests(unittest.TestCase):
         self.temp.cleanup()
 
     @staticmethod
-    def config(*, dsh="0.2.0-rc.2"):
+    def config(*, dsh="0.2.2-rc.5", reviewer="0.1.0"):
         return {
-            "product": "devneya",
-            "version": "0.1.0",
+            "product": "dev-mix",
+            "version": "0.2.0",
             "node": "24.22.0",
             "go": "1.27.2",
             "dsh": dsh,
-            "tui": "0.15.0",
+            "tui": "0.20.2",
+            "reviewer": reviewer,
+            "reviewerPackage": "@devneya/dsh-reviewer",
             "payloadFormatVersion": 1,
             "targets": {"linux-x64": {"baseline": "Ubuntu 22.04; glibc 2.35"}},
         }
@@ -72,7 +75,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-if sys.argv[1:] != ["--target", "linux-x64"]:
+candidate = "--candidate" in sys.argv
+if [arg for arg in sys.argv[1:] if arg != "--candidate"] != ["--target", "linux-x64"]:
     raise SystemExit("expected only --target linux-x64")
 root = Path.cwd()
 config = json.loads((root / "build.json").read_text(encoding="utf-8"))
@@ -80,7 +84,7 @@ source = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(
 target = "darwin-x64" if {variant_expr} == "wrong-target" else "linux-x64"
 manifest_source = "f" * 40 if {variant_expr} == "wrong-source" else source
 manifest_node = "0.0.0" if {variant_expr} == "wrong-node" else config["node"]
-release_eligible = False if {variant_expr} == "not-release-eligible" else True
+release_eligible = not candidate and {variant_expr} != "not-release-eligible"
 if {tracked_edit_expr}:
     (root / "cmd/devneya/main.go").write_text("unexpected tracked edit\\n", encoding="utf-8")
 if {variant_expr} == "readonly-cache":
@@ -92,7 +96,7 @@ if {variant_expr} == "readonly-cache":
     cache.chmod(0o500)
 out = root / "dist" / "linux-x64"
 out.mkdir(parents=True, exist_ok=True)
-binary = out / "devneya"
+binary = out / "dev-mix"
 binary.write_bytes(b"rollback baseline executable")
 binary.chmod(0o755)
 manifest = {{
@@ -100,9 +104,12 @@ manifest = {{
     "version": config["version"],
     "target": target,
     "sourceCommit": manifest_source,
+    "buildId": "b" * 20,
     "nodeVersion": manifest_node,
     "dshVersion": config["dsh"],
     "tuiVersion": config["tui"],
+    "reviewerVersion": "9.9.9" if {variant_expr} == "wrong-reviewer" else config["reviewer"],
+    "reviewerPackage": config["reviewerPackage"],
     "releaseEligible": release_eligible,
 }}
 (out / "build-manifest.json").write_text(json.dumps(manifest) + "\\n", encoding="utf-8")
@@ -142,12 +149,14 @@ manifest = {{
         self.commit("candidate implementation")
         return parent
 
-    def run_helper(self, *, extra_env=None):
+    def run_helper(self, *, extra_env=None, baseline_ref=None, current_fixture=False):
         env = os.environ.copy()
         if extra_env:
             env.update(extra_env)
         return subprocess.run(
-            [sys.executable, str(self.repo / "scripts" / "build_baseline.py"), "--target", "linux-x64"],
+            [sys.executable, str(self.repo / "scripts" / "build_baseline.py"), "--target", "linux-x64",
+             *([] if baseline_ref is None else ["--baseline-ref", baseline_ref]),
+             *(["--current-fixture"] if current_fixture else [])],
             cwd=self.repo,
             env=env,
             text=True,
@@ -165,7 +174,7 @@ manifest = {{
 
         self.assertEqual(result.returncode, 0, result.stderr)
         output = self.repo / ".build" / "rollback" / "linux-x64"
-        binary = output / "devneya"
+        binary = output / "dev-mix"
         manifest = json.loads((output / "build-manifest.json").read_text(encoding="utf-8"))
         self.assertEqual(binary.read_bytes(), b"rollback baseline executable")
         self.assertEqual(manifest["sourceCommit"], parent)
@@ -220,6 +229,7 @@ manifest = {{
             ("wrong-target", "build manifest target mismatch"),
             ("wrong-source", "build manifest sourceCommit mismatch"),
             ("wrong-node", "build manifest nodeVersion mismatch"),
+            ("wrong-reviewer", "build manifest reviewerVersion mismatch"),
         ):
             with self.subTest(variant=variant):
                 self.reset_repo()
@@ -237,6 +247,77 @@ manifest = {{
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("build manifest releaseEligible mismatch: expected True, got False", result.stderr)
         self.assertFalse((self.repo / ".build" / "rollback-source-linux-x64").exists())
+
+    def test_explicit_compatible_commit_can_skip_an_incompatible_immediate_parent(self):
+        compatible = self.create_parent_and_candidate()
+        self.write("build.json", json.dumps(self.config(dsh="0.2.0-rc.2")))
+        self.commit("incompatible intervening revision")
+        self.write("build.json", json.dumps(self.config()))
+        self.commit("rc.5 candidate revision")
+        refused = self.run_helper()
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertIn("incompatible: dsh", refused.stderr)
+        result = self.run_helper(baseline_ref=compatible)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        manifest = json.loads((self.repo / ".build/rollback/linux-x64/build-manifest.json").read_text())
+        self.assertEqual(manifest["sourceCommit"], compatible)
+        self.assertEqual(manifest["reviewerVersion"], "0.1.0")
+
+    def test_reviewer_drift_is_not_a_compatible_rollback_baseline(self):
+        self.create_parent_and_candidate(parent_config=self.config(reviewer="0.0.9"))
+        result = self.run_helper()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("incompatible: reviewer", result.stderr)
+
+    def test_unknown_explicit_ref_fails_without_creating_a_worktree(self):
+        self.create_parent_and_candidate()
+        result = self.run_helper(baseline_ref="missing-compatible-commit")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Cannot resolve rollback --baseline-ref", result.stderr)
+        self.assertFalse((self.repo / ".build/rollback-source-linux-x64").exists())
+
+    def test_current_fixture_uses_dirty_current_sources_and_never_qualifies_as_release(self):
+        self.create_parent_and_candidate(parent_config=self.config(dsh="0.2.0-rc.2"))
+        self.write(".gitignore", ".build/\ndist/\n")
+        original_entry = "// first-party current entry\n"
+        self.write("runtime/entry.mjs", original_entry)
+        self.write("runtime/ordinary-upstream-fixture.js", "// published bytes unchanged\n")
+        self.write("new-first-party-file.txt", "included but uncommitted\n")
+        before = git(self.repo, "status", "--porcelain")
+        result = self.run_helper(current_fixture=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        output = self.repo / ".build/rollback/linux-x64"
+        manifest = json.loads((output / "build-manifest.json").read_text())
+        receipt = json.loads((output / "rollback-fixture.json").read_text())
+        self.assertFalse(manifest["releaseEligible"])
+        self.assertFalse(receipt["releaseEligible"])
+        self.assertEqual(receipt["kind"], "current-source-rollback-fixture")
+        self.assertEqual(receipt["sourceCommit"], git(self.repo, "rev-parse", "HEAD"))
+        self.assertEqual(receipt["binarySha256"], hashlib.sha256((output / "dev-mix").read_bytes()).hexdigest())
+        self.assertEqual(receipt["manifestSha256"], hashlib.sha256((output / "build-manifest.json").read_bytes()).hexdigest())
+        self.assertEqual((self.repo / "runtime/entry.mjs").read_text(), original_entry)
+        self.assertEqual((self.repo / "runtime/ordinary-upstream-fixture.js").read_text(), "// published bytes unchanged\n")
+        self.assertEqual(git(self.repo, "status", "--porcelain"), before)
+        self.assertFalse((self.repo / ".build/rollback-source-linux-x64").exists())
+
+    def test_current_fixture_preserves_worktree_on_build_source_mutation(self):
+        self.create_parent_and_candidate(tracked_edit=True)
+        self.write(".gitignore", ".build/\ndist/\n")
+        self.write("runtime/entry.mjs", "// first-party entry\n")
+        result = self.run_helper(current_fixture=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("source changes during fixture build", result.stderr)
+        worktree = self.repo / ".build/rollback-source-linux-x64"
+        self.assertTrue(worktree.is_dir())
+        self.assertIn("never a release artifact", (worktree / "runtime/entry.mjs").read_text())
+        self.assertEqual((worktree / "cmd/devneya/main.go").read_text(), "unexpected tracked edit\n")
+        self.assertFalse((self.repo / ".build/rollback/linux-x64/build-manifest.json").exists())
+
+    def test_current_fixture_and_explicit_ref_are_mutually_exclusive(self):
+        self.create_parent_and_candidate()
+        result = self.run_helper(current_fixture=True, baseline_ref="HEAD")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("not allowed with argument", result.stderr)
 
     def test_refuses_nonempty_owned_worktree_path(self):
         self.create_parent_and_candidate()

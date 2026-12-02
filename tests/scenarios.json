@@ -4,7 +4,7 @@
   "no-system-runtime": "Bundled application works with no system Node or package managers on PATH",
   "contaminated-environment": "Broken runtime stubs and unrelated DSH state cannot select another runtime",
   "cold-offline-launch": "Cold first launch reaches usable UI in process-specific network isolation",
-  "storage-isolation": "Application writes stay in owned storage and unrelated fixtures remain unchanged",
+  "storage-isolation": "DSH data/sessions remain under DEVNEYA_HOME/data; invoking HOME is preserved and stock Chimney preferences intentionally use HOME/.dsh-tui; unrelated DSH state is untouched",
   "english-default": "First launch is English despite a non-English host locale",
   "custom-provider": "Real /provider UI configures devneya-ci without a DeepSeek key",
   "streaming": "Mock response streams and settles with the deterministic completion marker",
@@ -16,10 +16,10 @@
   "resume": "Explicit session resume and actual /resume browsing work",
   "native-modules": "Required native modules load from the extracted runtime",
   "ptc-workers": "Real DSH PTC worker executes with bundled Node and no system runtime",
-  "subagents": "Configured DSH child completes a deterministic mock turn",
+  "subagents": "rc.5 asynchronous managed subagent starts, completes a mock turn, and delivers its result to the parent",
   "restart": "/restart preserves the session and keyboard ownership",
-  "managed-updates": "/update displays the devneya release URL, cannot replace the runtime and leaves the UI usable",
-  "package-installation": "Attempted component installation makes no package-manager call or dependency mutation and leaves UI usable",
+  "managed-updates": "With no --profile argv, unmodified Chimney refuses /update; all embedded dependency bytes remain unchanged and UI remains usable; users replace the whole dev-mix executable",
+  "package-installation": "Shipped plugin-manager and tool-plugin-manager are disabled; no install tool is advertised, all command mutation routes refuse, and frozen dependency bytes remain unchanged",
   "corruption-recovery": "Missing/corrupt runtime files repair without deleting credentials or sessions",
   "concurrency": "Concurrent cold launches never observe partial runtime or profile files",
   "interrupted-extraction": "A subsequent launch recovers from interrupted extraction and preserves user data",
@@ -27,5 +27,8 @@
   "terminal-behavior": "Resize, multiline paste, Unicode, Ctrl+C and EOF preserve interaction",
   "exit-failure": "Normal and failed exits restore the terminal and leave no owned workers",
   "permissions": "Non-root bootstrap works and unwritable roots fail clearly",
-  "rollback": "Another build of the same compatible data baseline preserves settings and sessions"
+  "rollback": "A distinct build of the exact rc.5/Chimney/reviewer compatible baseline resumes existing sessions and preserves credentials/preferences across rollback and roll-forward",
+  "reviewer-ui": "Packaged /mix toggles review durably, inline footer reflects state, disabled review makes no auxiliary calls, and /model retains its working-model picker",
+  "reviewer-two-cycle": "Real packaged PTY executes a tool, sends zero tools on reviewer HTTP wire, runs exactly two final cycles and two main text responses, and durably appends inline unresolved disagreement without a third main response",
+  "reviewer-cold-resume": "Cold packaged interactive /resume restores both final relays and unresolved inline disagreement without main/reviewer replay (stock tool-free UI recap may run); provider/model and reviewer enablement persist"
 }

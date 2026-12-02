@@ -9,7 +9,7 @@ manifest=json.loads((source/'build-manifest.json').read_text());receipt=json.loa
 validate_receipt(manifest,receipt,args.target,allow_candidate=args.candidate)
 binary=source/('dev-mix.exe' if args.target.startswith('windows') else 'dev-mix')
 assert sha(binary)==receipt['binarySha256'],'Executable changed since acceptance'
-files={binary.name:binary,'build-manifest.json':source/'build-manifest.json','acceptance-report.json':source/'acceptance-report.json'}
+files={binary.name:binary,'build-manifest.json':source/'build-manifest.json','acceptance-report.json':source/'acceptance-report.json','placement-lock.json':ROOT/'runtime/locks'/f'{args.target}.json'}
 for name in ['LICENSE','THIRD_PARTY_NOTICES.txt','sbom.cdx.json','NODE_LICENSE']:files[name]=source/'legal'/name
 for file in (source/'legal/third_party').rglob('*'):
     if file.is_file():files['third_party/'+file.relative_to(source/'legal/third_party').as_posix()]=file

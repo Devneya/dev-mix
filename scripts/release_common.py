@@ -22,7 +22,10 @@ def validate_receipt(manifest,receipt,target,source=None,allow_candidate=False):
     assert inputs['payloadFormatVersion']==CONFIG['payloadFormatVersion']
     assert inputs['abi']==('glibc-2.35' if target.startswith('linux') else CONFIG['targets'][target]['baseline'])
     assert inputs['lockfileSha256']==sha(ROOT/'runtime/package-lock.json')
-    assert inputs['integrationPatchSha256']==sha(ROOT/'patches/integration.json')
+    assert set(inputs)=={'sourceCommit','target','abi','payloadFormatVersion','lockfileSha256','placementLockSha256','reviewerSha256','nodeArchiveSha256','payloadSha256'},'Unexpected release identity fields'
+    assert inputs['placementLockSha256']==sha(ROOT/'runtime/locks'/f'{target}.json')
+    from frozen_tree import reviewer_digest
+    assert inputs['reviewerSha256']==reviewer_digest(ROOT/'plugins/reviewer')
     suffix={'windows-x64':'win-x64.zip'}.get(target,target+('.tar.xz' if target.startswith('linux') else '.tar.gz'))
     checksums=json.loads((ROOT/'node-checksums.json').read_text())
     assert inputs['nodeArchiveSha256']==checksums[f'node-v{CONFIG["node"]}-{suffix}']
@@ -31,6 +34,8 @@ def validate_receipt(manifest,receipt,target,source=None,allow_candidate=False):
     full=hashlib.sha256(identity).hexdigest()
     assert full==manifest['fullIdentity'] and manifest['buildId']==full[:20]
     assert manifest['nodeVersion']==CONFIG['node'] and manifest['dshVersion']==CONFIG['dsh'] and manifest['tuiVersion']==CONFIG['tui']
+    assert manifest['reviewerVersion']==CONFIG['reviewer']
+    assert manifest['reviewerPackage']==CONFIG['reviewerPackage']
     scenarios=receipt['scenarios'];names=[s['scenario'] for s in scenarios]
     expected=list(required)
     if target=='windows-x64':expected.append('standard-user-bootstrap')
@@ -39,6 +44,7 @@ def validate_receipt(manifest,receipt,target,source=None,allow_candidate=False):
         assert result['pass'] is True and result['actualResult'] and result['expectedResult'] and result['durationMs']>=0,result['scenario']
         assert result['buildId']==manifest['buildId'] and result['sourceCommit']==manifest['sourceCommit'] and result['target']==target
     assert receipt['passed'] is True
+    assert not receipt.get('cleanupFailures'), 'Acceptance cleanup failed'
     assert re.fullmatch('[0-9a-f]{64}',receipt['binarySha256'])
 
 def read_archive(file):
@@ -48,16 +54,19 @@ def read_archive(file):
             assert all(stat.S_ISREG(item.external_attr>>16) for item in archive.infolist())
             manifest=json.loads(archive.read('build-manifest.json'));receipt=json.loads(archive.read('acceptance-report.json'))
             binary='dev-mix.exe';data=archive.read(binary)
+            placement=archive.read('placement-lock.json')
     else:
         with tarfile.open(file) as archive:
             names=archive.getnames();assert len(names)==len(set(names))
             assert all(item.isfile() for item in archive.getmembers())
             manifest=json.load(archive.extractfile('build-manifest.json'));receipt=json.load(archive.extractfile('acceptance-report.json'))
             binary='dev-mix';data=archive.extractfile(binary).read()
+            placement=archive.extractfile('placement-lock.json').read()
     for name in names:
         assert not name.startswith(('/', '\\')) and '\\' not in name and ':' not in name and '..' not in name.split('/')
     assert hashlib.sha256(data).hexdigest()==receipt['binarySha256']
-    assert {'LICENSE','NODE_LICENSE','THIRD_PARTY_NOTICES.txt','sbom.cdx.json','build-manifest.json','acceptance-report.json',binary}<=set(names)
+    assert hashlib.sha256(placement).hexdigest()==manifest['identity']['placementLockSha256'],'Archived placement lock differs'
+    assert {'LICENSE','NODE_LICENSE','THIRD_PARTY_NOTICES.txt','sbom.cdx.json','build-manifest.json','acceptance-report.json','placement-lock.json',binary}<=set(names)
     return manifest,receipt
 
 def validate_source_bundle(file, source, allow_candidate=False):

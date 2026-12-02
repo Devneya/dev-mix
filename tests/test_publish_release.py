@@ -21,7 +21,7 @@ class Publication(unittest.TestCase):
             root = Path(tmp)
             assets = root/'release-assets'
             assets.mkdir()
-            for name in ['dev-mix-v0.1.0-linux-x64.tar.gz', 'SHA256SUMS', 'provenance.sigstore.json']:
+            for name in ['dev-mix-v0.2.0-linux-x64.tar.gz', 'SHA256SUMS', 'provenance.sigstore.json']:
                 (assets/name).write_bytes(name.encode())
             (root/'release-notes.md').write_text('Test release')
             state = {'created': published or existing_draft, 'assets': [], 'mutations': [], 'published': False, 'api': []}
@@ -45,13 +45,13 @@ class Publication(unittest.TestCase):
                     elif endpoint.endswith('/releases?per_page=100'):
                         self.assertIn('--paginate',argv)
                         self.assertIn('--slurp',argv)
-                        releases=[{'id':1,'tag_name':'v0.1.0','draft':not published,'assets':state['assets']}] if state['created'] else []
+                        releases=[{'id':1,'tag_name':'v0.2.0','draft':not published,'assets':state['assets']}] if state['created'] else []
                         if duplicate and releases:releases.append({**releases[0],'id':2})
                         # Matching release deliberately appears on a later page.
                         result.stdout=json.dumps([[],releases])
                     else:
                         self.assertTrue(endpoint.endswith('/releases/1'))
-                        result.stdout = json.dumps({'id': 1, 'tag_name':'v0.1.0','draft': not published, 'assets': state['assets']})
+                        result.stdout = json.dumps({'id': 1, 'tag_name':'v0.2.0','draft': not published, 'assets': state['assets']})
                     return result
                 self.assertEqual(argv[0], 'release')
                 self.assertNotIn('--clobber', argv)
@@ -69,7 +69,7 @@ class Publication(unittest.TestCase):
                 return result
 
             output = io.StringIO()
-            with patch.object(release_common, 'ROOT', root), patch.dict(os.environ, RELEASE_TAG='v0.1.0'), patch('subprocess.run', command), patch('time.sleep'), contextlib.redirect_stdout(output):
+            with patch.object(release_common, 'ROOT', root), patch.dict(os.environ, RELEASE_TAG='v0.2.0'), patch('subprocess.run', command), patch('time.sleep'), contextlib.redirect_stdout(output):
                 try:
                     runpy.run_path(str(SCRIPTS/'publish_release.py'), run_name='__main__')
                 except BaseException as error:

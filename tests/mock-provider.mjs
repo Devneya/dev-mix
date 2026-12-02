@@ -399,6 +399,7 @@ export async function startMockProvider() {
   const requests = [];
   const responseQueue = [];
   let requestNumber = 0;
+  let responder;
 
   const server = createServer(async (incoming, outgoing) => {
     requestNumber += 1;
@@ -415,6 +416,12 @@ export async function startMockProvider() {
         headers: { ...incoming.headers },
         body,
       };
+      const last = body?.messages?.at(-1)?.content;
+      const lastText = typeof last === 'string' ? last : JSON.stringify(last);
+      const review = /REVIEW_STAGE: (live|final)(?:; CYCLE: (\d+))?/.exec(lastText);
+      record.kind = review?.[1] ?? (/^Generate the session title from this JSON array/.test(lastText) ? 'title'
+        : /^Create a compact session recap from the activity excerpt below/.test(lastText) ? 'recap' : 'main');
+      record.cycle = review?.[2] ? Number(review[2]) : null;
       requests.push(record);
 
       if (url.pathname !== '/v1/models' && url.pathname !== '/v1/chat/completions') {
@@ -442,6 +449,15 @@ export async function startMockProvider() {
         return;
       }
 
+      // Persistent routing keeps concurrent reviewer calls from consuming a
+      // queued main-tool response. Reviewer identity comes from the actual
+      // final instruction on the HTTP wire, never merely absence of tools.
+      if (responder && await applyScenario(await responder(record), record, outgoing)) return;
+      if (['live', 'final'].includes(record.kind)) {
+        await applyScenario(completionEnvelope({role:'assistant',content:'VERDICT: OK'}), record, outgoing);
+        return;
+      }
+      if (['title', 'recap'].includes(record.kind)) { sendDefaultCompletion(record, outgoing); return; }
       const scenario = responseQueue.shift();
       if (await applyScenario(scenario, record, outgoing)) return;
       sendDefaultCompletion(record, outgoing);
@@ -488,6 +504,10 @@ export async function startMockProvider() {
       }
       responseQueue.push(scenario);
       return responseQueue.length;
+    },
+    setResponder(value) {
+      if (value !== undefined && typeof value !== 'function') throw new TypeError('Responder must be a function or undefined');
+      responder = value;
     },
     close() {
       if (!closing) {

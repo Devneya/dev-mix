@@ -2,6 +2,7 @@
 """Assemble checked corresponding sources; never execute downloaded source."""
 import argparse
 import concurrent.futures
+import fnmatch
 import gzip
 import hashlib
 import json
@@ -16,7 +17,9 @@ from release_common import CONFIG, ROOT, sha
 
 
 def entries(index):
-    result = [*index['components'], index['packagingSource'], *index['patches'], *index['rustCrates']]
+    # Native dependency authors' source-build patches are corresponding source,
+    # independent of the retired dev-mix upstream integration patches.
+    result = [*index['components'], index['packagingSource'], *index['patches'], *index['rustCrates'], *index.get('packageSources',[])]
     seen = set()
     for row in result:
         name = row['archive']
@@ -25,7 +28,29 @@ def entries(index):
         seen.add(name.casefold())
         if not row['source'].startswith('https://') or not re.fullmatch('[0-9a-f]{64}', row['sha256']):
             raise ValueError('Unpinned corresponding source: '+row['name'])
+    for row in index.get('nativePackages',[]):
+        if row.get('sourceArchive') and row['sourceArchive'].casefold() not in seen:
+            raise ValueError('Native package refers to an unknown source archive: '+row['name'])
     return result
+
+def validate_native_provenance(index, reference, origins):
+    """Reject dependency/source drift without changing the source inventories."""
+    entries(index)
+    packages=reference['packages']
+    for record in origins.get('packages',[]):
+        pinned=packages['node_modules/'+record['name']]
+        for key in ['version','resolved','integrity']:
+            if record[key]!=pinned[key]:
+                raise ValueError('Registry provenance differs from reference lock: '+record['name'])
+    for path,spec in packages.items():
+        name=path.rsplit('node_modules/',1)[-1]
+        mapping=next((row for row in index.get('nativePackages',[]) if fnmatch.fnmatchcase(name,row['name'])),None)
+        if mapping and spec['version']!=mapping['version']:
+            raise ValueError('Native dependency lacks matching source mapping: '+name)
+    for row in index.get('packageSources',[]):
+        pinned=packages['node_modules/'+row['name']]
+        if (row['version'],row['source'],row['integrity'])!=(pinned['version'],pinned['resolved'],pinned['integrity']):
+            raise ValueError('Published native source differs from reference lock: '+row['name'])
 
 
 def download(row, cache):
@@ -105,10 +130,13 @@ def build(rows, cache, candidate):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--candidate',action='store_true')
+    p.add_argument('--cache',type=Path,default=ROOT/'.build/native-sources')
     p.add_argument('--collect-notices',action='store_true',help='Dependency preparation: update committed license inventory')
     args=p.parse_args()
-    rows=entries(json.loads((ROOT/'third_party/native-sources.json').read_text()))
-    cache=ROOT/'.build/native-sources';cache.mkdir(parents=True,exist_ok=True)
+    index=json.loads((ROOT/'third_party/native-sources.json').read_text())
+    validate_native_provenance(index,json.loads((ROOT/'runtime/package-lock.json').read_text()),json.loads((ROOT/'third_party/origins.json').read_text()))
+    rows=entries(index)
+    cache=args.cache;cache.mkdir(parents=True,exist_ok=True)
     with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
         futures=[pool.submit(download,row,cache) for row in rows]
         for count,result in enumerate(concurrent.futures.as_completed(futures),1):
