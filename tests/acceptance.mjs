@@ -355,10 +355,12 @@ try{
   terminal.write('/resume');await delay(250);terminal.write('\r');await terminal.until(/This terminal hosts|Type to search|Workspaces/);terminal.write('\x1b');await delay(250);await turn('DEVNEYA_SESSION_BROWSER');
  });
  await record('restart',async()=>{
-  const sessionId=currentSessionId();const oldOwner=JSON.parse(readFileSync(join(tui,'session-mounts.json'),'utf8')).owners[0].pid;
+  const sessionId=currentSessionId();const restartLog=join(tui,'restart.log');const offset=existsSync(restartLog)?readFileSync(restartLog,'utf8').length:0;
   terminal.write('/restart');await delay(250);terminal.write('\r');
-  await wait(()=>{try{return JSON.parse(readFileSync(join(tui,'session-mounts.json'),'utf8')).owners.some(o=>o.pid!==oldOwner&&o.sessionIds.includes(sessionId));}catch{return false;}},60000);
-  await delay(750);await turn('DEVNEYA_RESTART_KEYBOARD');assert.equal(currentSessionId(),sessionId);
+  // POSIX may execve in place and preserve PID. Require a new frontend boot
+  // receipt and the same mounted session, then exercise actual keyboard input.
+  await wait(()=>{try{return readFileSync(restartLog,'utf8').slice(offset).includes('boot: UI mounted')&&JSON.parse(readFileSync(join(tui,'session-mounts.json'),'utf8')).owners.some(o=>o.sessionIds.includes(sessionId));}catch{return false;}},60000);
+  await delay(1000);await turn('DEVNEYA_RESTART_KEYBOARD');assert.equal(currentSessionId(),sessionId);
  });
  await record('terminal-behavior',async()=>{
   terminal.resize(100,32);await delay(200);terminal.resize(120,40);queueResponse('DEVNEYA_UNICODE',()=>completion('DEVNEYA_UNICODE_DONE'));
