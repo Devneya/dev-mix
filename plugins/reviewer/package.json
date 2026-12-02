@@ -9,7 +9,7 @@
     ".": "./src/index.js",
     "./package.json": "./package.json"
   },
-  "files": ["src/", "cordis.patch.yml", "README.md", "LICENSE"],
+  "files": ["src/", "cordis.patch.yml", "dsh-plugin.json", "README.md", "LICENSE"],
   "dsh": { "bundle": { "patch": "./cordis.patch.yml" } },
   "scripts": {
     "test": "node --test test/*.test.js",
@@ -22,6 +22,7 @@
     "@deepseek-ai/dsh": "0.2.2-rc.5",
     "@deepseek-ai/dsh-base": "0.2.2-rc.5",
     "@deepseek-harness-tui/dsh-tui": "0.20.2",
-    "@earendil-works/pi-ai": "1.7.0"
+    "@earendil-works/pi-ai": "1.7.0",
+    "yaml": "2.9.1"
   }
 }

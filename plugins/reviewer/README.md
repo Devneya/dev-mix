@@ -1,13 +1,49 @@
 # @devneya/dsh-reviewer
 
 Apache-2.0, zero-build-step ESM reviewer bundle for official, unmodified
-DSH **0.2.2-rc.5** and Chimney **0.20.2**. This Stage 2A package supplies core
-review and state hooks. Stage 2B owns the inline status view and `/mix` scene;
-standalone executable packaging is separate.
+DSH **0.2.2-rc.5** and Chimney **0.20.2**. It supplies read-only review,
+inline status, native Settings and the `/mix` role picker. Standalone
+executable packaging is separate.
 
 Add the installed package to the profile's `dsh.profile.bundles`, after the DSH
 base and Chimney bundles. Its `dsh.bundle.patch` inserts the stable Cordis entry
 `devneya-reviewer`. No upstream source changes or integration patches are needed.
+
+`/mix` opens a full-screen keyboard picker showing Reviewer on/off, Working
+model, Live reviewer and Final reviewer together. Use Up/Down to navigate,
+Enter to toggle/select, and Esc to return or close. Pick a configured
+provider/model, preview its thinking efforts, then select an effort to apply.
+Live and Final each offer **Inherit working model**, which clears that role's
+entire override. The Working role uses the host's model/effort persistence and
+respects its busy/refusal guards; reviewer roles use DSH Settings. Provider
+credentials stay in their existing provider configuration.
+
+`/mix on` and `/mix off` persist the reviewer toggle; `/mix status` prints all
+three roles and the enabled state. Bare `/mix` returns an explicit unavailable
+result in headless DSH. The core reviewer needs only `agents` and `llm`:
+commands, Settings and every Chimney service are soft-probed and optional.
+The scene and status component create elements and hooks with the host React;
+this package neither imports nor depends on React.
+
+Chimney's native `/settings` screen includes **Mix / Reviewer** with enabled,
+live/final provider, model and thinking-effort fields. Empty route fields
+inherit; use `/mix` for route-specific model/effort choices. All writes retain
+the running volatile configuration and session state. Settings may omit values
+equal to the composition base from the saved patch.
+
+Above the prompt, a compact view shows observation, provisional final review
+(cycle 1/2 or 2/2), awaiting correction, unresolved disagreement or incomplete
+review. It is empty when idle and clean. An unsupported-effort fallback is
+shown concisely, including after a clean verdict. One footer field stays within
+Chimney's normal 16-cell budget (`Mix: review on/off`, `Mix: reviewing`,
+`Mix: disputed`, `Mix: incomplete`). There is no reviewer side panel.
+
+Initial status binds from the existing agent registry or `agent/created`,
+because Chimney emits no initial `tui/session-switched`. Later switches use
+the host-mediated notification. The package-root `dsh-plugin.json` lets
+Chimney's normal Loader admit that optional notification contract; no intercept
+permission or user grant is requested. All registrations and subscriptions are
+released on plugin disposal.
 
 Configuration lives in the profile's `cordis.patch.yml`, editable through DSH
 Settings (`ctx.settings.update('devneya-reviewer', values)`). All three fields
@@ -62,7 +98,7 @@ publication uses `session.append('user/message', relay, { surfaceOp: 'append' })
 These are shared conversation messages, so later turns can see the advice and
 cold session replay can render it without inference.
 
-Stage 2B can inject the `reviewer` service and call:
+Other plugins can inject the `reviewer` service and call:
 
 ```js
 const snapshot = ctx.reviewer.getSessionState(sessionId);
