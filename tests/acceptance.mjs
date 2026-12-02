@@ -332,9 +332,15 @@ try{
   // Exercise every textual mutation route without enabling a service that is
   // deliberately absent from the shipped composition. Any exposed callback
   // that installs a component is a qualification failure.
+  const refusal=/This kernel provides no profile plugin service|Unknown subcommand: (?:add|update)/;
   for(const command of ['/plugin add devneya-must-not-install','/plugin remove @deepseek-ai/dsh-base','/plugin update','/plugin install devneya-must-not-install','/plugin enable tool-plugin-manager','/plugin disable @deepseek-ai/dsh-base']){
-   const mark=terminal.mark();await terminal.enter(command);
-   await terminal.until(t=>/This kernel provides no profile plugin service|Unknown subcommand: (?:add|update)|Usage: \/plugin|\/plugin.*(?:not available|unavailable)|plugin-host row not mounted/i.test(t.text.slice(mark)),15000);
+   // Ink redraws changed cells; stripping its cursor sequences loses letters.
+   // A fresh session gives each command a new reconstructed refusal screen,
+   // with no earlier rejection available to satisfy the assertion.
+   await quit();await open([],{PATH:stubs+(process.platform==='win32'?';':':')+env.PATH});
+   assert.doesNotMatch(terminal.screen.text(),refusal,'Plugin refusal must come from this command');
+   const expected=command.startsWith('/plugin add ')?/Unknown subcommand: add/:command==='/plugin update'?/Unknown subcommand: update/:/This kernel provides no profile plugin service/;
+   await terminal.enter(command);await terminal.until(expected,15000);
    assert(!terminal.exited);
   }
   assert.equal(await hash(join(app,'data/profiles/devneya/package.json')),profile);
@@ -342,7 +348,7 @@ try{
   assert(!existsSync(managerLog),'No package manager may be invoked by component mutation routes');
   await turn('DEVNEYA_AFTER_PACKAGE_REJECTION');
  });
- await record('managed-updates',async()=>{const before=await dependencyFingerprint();const mark=terminal.mark();terminal.write('/update');await delay(250);terminal.write('\r');await terminal.until(t=>/Automatic update is unavailable in this launch mode/.test(t.text.slice(mark)),15000);assert(!terminal.exited);assert.equal(await dependencyFingerprint(),before);assert(!existsSync(managerLog),'Upstream /update must not invoke a package manager');await turn('DEVNEYA_AFTER_UPDATE');await quit();await open();});
+ await record('managed-updates',async()=>{const before=await dependencyFingerprint();const refusal=/Automatic update is unavailable in this launch mode/;assert.doesNotMatch(terminal.screen.text(),refusal);await terminal.enter('/update');await terminal.until(refusal,15000);assert(!terminal.exited);assert.equal(await dependencyFingerprint(),before);assert(!existsSync(managerLog),'Upstream /update must not invoke a package manager');await turn('DEVNEYA_AFTER_UPDATE');await quit();await open();});
  await record('native-modules',async()=>{
   assert(doctor.checks.filter(c=>['node-pty','koffi','sharp','bundled-node'].includes(c.name)).length===4);assert(doctor.checks.every(c=>c.ok));
   if(process.platform!=='win32'){
