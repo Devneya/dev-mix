@@ -1,0 +1,101 @@
+# @devneya/dsh-reviewer
+
+Apache-2.0, zero-build-step ESM reviewer bundle for official, unmodified
+DSH **0.2.2-rc.5** and Chimney **0.20.2**. This Stage 2A package supplies core
+review and state hooks. Stage 2B owns the inline status view and `/mix` scene;
+standalone executable packaging is separate.
+
+Add the installed package to the profile's `dsh.profile.bundles`, after the DSH
+base and Chimney bundles. Its `dsh.bundle.patch` inserts the stable Cordis entry
+`devneya-reviewer`. No upstream source changes or integration patches are needed.
+
+Configuration lives in the profile's `cordis.patch.yml`, editable through DSH
+Settings (`ctx.settings.update('devneya-reviewer', values)`). All three fields
+are volatile: updates retain the running plugin and its session state.
+
+```yaml
+- id: devneya-reviewer
+  config:
+    enabled: true
+    # Omit live/final to inherit the active working model and effort.
+    live:
+      reasoningEffort: low
+    final:
+      provider: your-configured-provider
+      model: your-model
+      reasoningEffort: max
+```
+
+Provider and model inherit individually when omitted. An effort-only override
+inherits the working provider/model. A different route without an explicit
+effort uses that adapter's default. Effort IDs come from `resolveModelInfo()`;
+unsupported requests fall back to the adapter default with a visible state
+note. Credentials remain with the existing configured provider. There is no
+provider-specific link, second-model requirement, or plugin token/time cap.
+Adapter-owned model defaults still apply.
+
+The runner passes every message from `agent.session.deriveMessages()` intact,
+including assistant tool calls and returned results, then appends request-local
+review instructions. It invokes `ctx.llm.stream()` outside AgentLoop with
+`tools: []` and no `toolHistory`. Unexpected reviewer tool calls are rejected;
+the reviewer has no tool executor. It can advise the working agent to run a
+check. Verdict syntax is `VERDICT: OK` or `VERDICT: FINDINGS` followed by text.
+
+Every call has an explicit `outcome`: `no_issue`, `findings`, `incomplete`,
+`disabled`, or `unconfigured`. Empty/malformed output, errors, cancellation and
+thinking-only exhaustion are incomplete. A truncated approval cannot approve
+work. Usable findings from an exhausted response retain a coverage note.
+
+Nonempty committed tool results schedule asynchronous live review. There is
+one live call per session; newer results coalesce into the next call. Newer
+work, completion, cancellation or disposal invalidate old output. Advice never
+triggers review itself. At completion, live work is cancelled and stays
+suppressed through final correction. Final cycle 1 may steer the working agent
+to fix or rebut findings. Cycle 2 may append unresolved disagreement directly
+to the durable surface, leaving the inbox empty and waking no third response.
+Approval, incomplete review and disabled review all release completion; only
+explicit OK reports `no_issue`. A new committed human message resets the cap.
+
+Chimney recognizes the two-block `Team message from Reviewer:` agent-message
+relay. Live findings and both final cycles use that same framing. The cycle-2
+publication uses `session.append('user/message', relay, { surfaceOp: 'append' })`.
+These are shared conversation messages, so later turns can see the advice and
+cold session replay can render it without inference.
+
+Stage 2B can inject the `reviewer` service and call:
+
+```js
+const snapshot = ctx.reviewer.getSessionState(sessionId);
+const unsubscribe = ctx.reviewer.subscribeState(sessionId, snapshot => {
+  // Immediately receives current state (or undefined), then immutable updates.
+});
+```
+
+State includes `phase`, `turn`, `cycle`, `pending`, `liveInFlight`, `snapshotSeq`,
+`lastLive`, `lastFinal`, `lastDelivery`, and `droppedLive`. Outcomes include route
+and status notes; dropped live outcomes carry `disposition: 'dropped'` and must
+not be shown as current advice. State is process-local; durable findings use
+the session surface. Agent/session disposal emits a final `disposed` snapshot,
+removes the state and subscriptions, and aborts owned work. UI observer failures
+cannot break the main loop. Unsubscribe when a view unmounts.
+
+From this directory, with Node >=24.9.0:
+
+```sh
+npm install --package-lock=false
+npm test
+```
+
+The manifest pins DSH, dsh-base, Chimney and Schemastery. Use a fresh directory
+for a clean install. The official Chimney dependency manifests contain bundled
+`workspace:*` references, so this upstream pair does not support an untouched
+`npm ci` reinstall. Do not normalize its manifests or patch upstream. A prepared
+installation of these exact versions can instead be reused by symlinking this
+directory's ignored `node_modules` to that installation's `node_modules`.
+
+`npm run test:unit` exercises routing, verdicts, scheduler ownership,
+cancellation and state. `npm run test:integration` exercises the real profile
+loader, AgentLoop, loopback SSE provider, disk-backed session resume and
+Chimney rendering. Test data uses temporary directories and a local placeholder
+key. Nothing reads a user's provider configuration. No real-provider quality,
+interactive PTY behavior or standalone-release qualification is claimed.

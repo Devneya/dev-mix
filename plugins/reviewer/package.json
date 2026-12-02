@@ -1,0 +1,26 @@
+{
+  "name": "@devneya/dsh-reviewer",
+  "version": "0.1.0",
+  "description": "Read-only shared-evidence reviewer for DSH and Chimney",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": { "node": ">=24.9.0" },
+  "exports": {
+    ".": "./src/index.js",
+    "./package.json": "./package.json"
+  },
+  "files": ["src/", "cordis.patch.yml", "README.md", "LICENSE"],
+  "dsh": { "bundle": { "patch": "./cordis.patch.yml" } },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "test:unit": "node --test test/config.test.js test/runner.test.js test/scheduler.test.js",
+    "test:integration": "node --test test/integration.test.js"
+  },
+  "dependencies": { "@deepseek-ai/schemastery": "3.19.0" },
+  "peerDependencies": { "@deepseek-ai/dsh": "0.2.2-rc.5" },
+  "devDependencies": {
+    "@deepseek-ai/dsh": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-base": "0.2.2-rc.5",
+    "@deepseek-harness-tui/dsh-tui": "0.20.2"
+  }
+}

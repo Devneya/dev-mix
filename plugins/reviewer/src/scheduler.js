@@ -1,0 +1,263 @@
+// SPDX-License-Identifier: Apache-2.0
+import { runReview } from './runner.js';
+import { deliverLive, deliverCorrection, deliverUnresolved, isReviewerMessage } from './delivery.js';
+import { createStateStore } from './state.js';
+
+const workEvents = new Set([
+  'assistant/message', 'assistant/attempt', 'tool/call', 'tool/result',
+  'system/message', 'developer/message', 'model/selection',
+]);
+
+/** One scheduler per plugin, with isolated ownership for each attached session. */
+export function createReviewer(ctx, readConfig) {
+  const sessions = new Map();
+  const states = createStateStore();
+  const off = [];
+  let disposed = false;
+
+  function publish(r) {
+    states.publish(r.agent.session.id, {
+      sessionId: String(r.agent.session.id), turn: r.turn, phase: r.phase,
+      cycle: r.cycle, pending: r.pending, liveInFlight: r.live !== null,
+      snapshotSeq: r.snapshotSeq, lastLive: r.lastLive, lastFinal: r.lastFinal,
+      lastDelivery: r.lastDelivery, droppedLive: r.droppedLive,
+    });
+  }
+
+  function attach(agent) {
+    if (disposed) return undefined;
+    const id = String(agent.session.id);
+    const current = sessions.get(id);
+    if (current?.agent === agent) return current;
+    if (current) detach(current.agent);
+    const r = {
+      agent, turn: null, phase: 'idle', cycle: 0, epoch: 0,
+      workSeq: -1, snapshotSeq: null, closed: true,
+      pending: false, scheduled: false, finalStage: false, finalDone: false,
+      live: null, final: null, finalTask: null, unbindTurn: null, turnSignal: null,
+      lastLive: null, lastFinal: null, lastDelivery: null, droppedLive: 0,
+    };
+    sessions.set(id, r);
+    publish(r);
+    return r;
+  }
+
+  const current = r => !disposed && sessions.get(String(r.agent.session.id)) === r;
+  function abortReviews(r, reason) {
+    r.pending = false;
+    r.live?.abort(reason);
+    r.final?.abort(reason);
+  }
+
+  function detach(agent) {
+    const id = String(agent.session.id);
+    const r = sessions.get(id);
+    if (!r || r.agent !== agent) return;
+    abortReviews(r, 'agent_disposed');
+    r.unbindTurn?.();
+    sessions.delete(id);
+    states.remove(id);
+  }
+
+  function bindTurn(r, signal) {
+    if (r.turnSignal === signal) return;
+    r.unbindTurn?.();
+    r.turnSignal = signal;
+    const onAbort = () => {
+      abortReviews(r, 'turn_aborted');
+      r.closed = true;
+      r.lastFinal = { outcome: 'incomplete', reason: 'turn_aborted', notes: [] };
+      r.phase = 'settled';
+      publish(r);
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+    r.unbindTurn = () => {
+      signal.removeEventListener('abort', onAbort);
+      r.turnSignal = null;
+      r.unbindTurn = null;
+    };
+    if (signal.aborted) onAbort();
+  }
+
+  function scheduleLive(r) {
+    if (r.scheduled || r.live || !r.pending || r.finalStage || r.closed || !current(r)) return;
+    r.scheduled = true;
+    // Session.append publishes synchronously and forbids reentrant writes.
+    // A microtask also combines all results committed in the same batch.
+    queueMicrotask(() => {
+      r.scheduled = false;
+      if (!current(r) || !r.pending || r.live || r.finalStage || r.closed) return;
+      void reviewLive(r);
+    });
+  }
+
+  async function reviewLive(r) {
+    const controller = new AbortController();
+    r.live = controller;
+    r.pending = false;
+    r.phase = 'live';
+    const epoch = r.epoch;
+    const snapshotSeq = r.agent.session.seq;
+    r.snapshotSeq = snapshotSeq;
+    publish(r);
+    const outcome = await runReview({ llm: ctx.llm, agent: r.agent,
+      config: readConfig(), kind: 'live', signal: controller.signal });
+    if (!current(r)) return;
+    const stale = epoch !== r.epoch || r.workSeq >= snapshotSeq || r.finalStage || r.closed;
+    r.lastLive = { ...outcome, snapshotSeq, disposition: stale ? 'dropped' : 'recorded' };
+    if (stale) r.droppedLive++;
+    if (!stale && !controller.signal.aborted && outcome.outcome === 'findings' && readConfig().enabled) {
+      try {
+        deliverLive(r.agent, outcome.text);
+        r.lastDelivery = 'live';
+        r.lastLive.disposition = 'delivered';
+      } catch {
+        r.lastLive = { outcome: 'incomplete', reason: 'delivery_failed', notes: [], snapshotSeq };
+      }
+    }
+    r.live = null;
+    if (r.phase === 'live') r.phase = 'idle';
+    publish(r);
+    scheduleLive(r);
+  }
+
+  async function finalReview(r, signal) {
+    const controller = new AbortController();
+    r.final = controller;
+    const onAbort = () => controller.abort(signal.reason);
+    signal.addEventListener('abort', onAbort, { once: true });
+    if (signal.aborted) onAbort();
+    const cycle = ++r.cycle;
+    const epoch = r.epoch;
+    const snapshotSeq = r.agent.session.seq;
+    r.snapshotSeq = snapshotSeq;
+    r.phase = 'final';
+    publish(r);
+    try {
+      let outcome = await runReview({ llm: ctx.llm, agent: r.agent,
+        config: readConfig(), kind: 'final', cycle, signal: controller.signal });
+      if (!current(r) || epoch !== r.epoch) return;
+      if (r.workSeq >= snapshotSeq || r.closed) {
+        outcome = { outcome: 'incomplete', reason: controller.signal.aborted ? 'aborted' : 'superseded', notes: [] };
+      }
+      r.lastFinal = { ...outcome, cycle, snapshotSeq };
+      r.finalDone = true;
+      r.phase = 'settled';
+      if (!controller.signal.aborted && outcome.outcome === 'findings' && readConfig().enabled) {
+        try {
+          if (cycle === 1) {
+            deliverCorrection(r.agent, outcome.text);
+            r.finalDone = false;
+            r.phase = 'awaiting-correction';
+            r.lastDelivery = 'correction';
+          } else {
+            deliverUnresolved(r.agent, outcome.text);
+            r.lastDelivery = 'unresolved';
+          }
+        } catch {
+          r.lastFinal = { outcome: 'incomplete', reason: 'delivery_failed', notes: [], cycle, snapshotSeq };
+        }
+      }
+      publish(r);
+    } finally {
+      signal.removeEventListener('abort', onAbort);
+      if (r.final === controller) r.final = null;
+    }
+  }
+
+  function stop({ agent, turn, signal }) {
+    const r = attach(agent);
+    if (!r) return;
+    bindTurn(r, signal);
+    r.turn = turn;
+    r.finalStage = true;
+    r.pending = false;
+    r.live?.abort('turn_stopping');
+    if (r.finalTask) return r.finalTask;
+    if (r.finalDone || r.cycle >= 2 || r.closed) { publish(r); return; }
+    r.finalTask = finalReview(r, signal).finally(() => { r.finalTask = null; });
+    return r.finalTask;
+  }
+
+  off.push(ctx.on('agent/created', ({ agent }) => { attach(agent); }));
+  off.push(ctx.on('agent/pre-step', async ({ agent, signal }, next) => {
+    const r = attach(agent);
+    if (r) bindTurn(r, signal);
+    return await next();
+  }));
+  off.push(ctx.on('session/event', (session, event) => {
+    const r = sessions.get(String(session.id));
+    if (!r || r.agent.session !== session) return;
+    if (event.type === 'user/message') {
+      if (isReviewerMessage(event.data)) return;
+      r.workSeq = event.seq;
+      if (event.data.source?.kind === 'user') {
+        abortReviews(r, 'new_user_message');
+        r.epoch++;
+        r.cycle = 0;
+        r.finalStage = false;
+        r.finalDone = false;
+        r.closed = false;
+        r.phase = 'idle';
+        r.lastFinal = null;
+        r.lastDelivery = null;
+      }
+    } else if (workEvents.has(event.type)) {
+      r.workSeq = event.seq;
+    }
+    if (event.type === 'turn/start') {
+      r.turn = event.data.turn;
+    } else if (event.type === 'turn/end') {
+      abortReviews(r, 'turn_ended');
+      r.closed = true;
+      r.unbindTurn?.();
+      if (['error', 'aborted'].includes(event.data.reason.kind)) {
+        r.lastFinal = { outcome: 'incomplete', reason: `turn_${event.data.reason.kind}`, notes: [] };
+      }
+      r.phase = 'settled';
+    } else if (event.type === 'tool/result') {
+      const message = event.data.message;
+      const hasEvidence = message.isError || message.content.some(block => block.type !== 'text' || block.text.trim());
+      if (hasEvidence && !r.finalStage && !r.closed) {
+        r.pending = true;
+        scheduleLive(r);
+      }
+    }
+    publish(r);
+  }));
+  off.push(ctx.on('agent/turn-stopping', stop));
+  off.push(ctx.on('agent/error', ({ agent }) => {
+    const r = sessions.get(String(agent.session.id));
+    if (!r || r.agent !== agent) return;
+    abortReviews(r, 'turn_error');
+    r.closed = true;
+    r.phase = 'settled';
+    r.lastFinal = { outcome: 'incomplete', reason: 'turn_error', notes: [] };
+    publish(r);
+  }));
+  off.push(ctx.on('agent/disposed', ({ agent }) => { detach(agent); }));
+  off.push(ctx.on('session/disposed', session => {
+    const r = sessions.get(String(session.id));
+    if (r?.agent.session === session) detach(r.agent);
+  }));
+  off.push(ctx.on('loader/volatile-update', () => {
+    // Route edits invalidate pending output; new work uses the new snapshot.
+    for (const r of sessions.values()) {
+      abortReviews(r, 'configuration_changed');
+      publish(r);
+    }
+  }));
+  for (const agent of ctx.agents.list()) attach(agent);
+
+  return {
+    getSessionState: states.getSessionState,
+    subscribeState: states.subscribeState,
+    dispose() {
+      if (disposed) return;
+      for (const r of [...sessions.values()]) detach(r.agent);
+      disposed = true;
+      for (const dispose of off) dispose();
+      states.clear();
+    },
+  };
+}

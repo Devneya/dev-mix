@@ -1,0 +1,5 @@
+- insert:
+    - id: devneya-reviewer
+      name: '@devneya/dsh-reviewer'
+      config:
+        enabled: true
