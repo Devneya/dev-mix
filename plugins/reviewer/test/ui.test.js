@@ -319,7 +319,7 @@ test('DecisionEvents admission catches up on lifecycle events and rebinds a repl
   const model = createUiModel(ctx, () => ({ enabled: true }), { watchSwitches: true });
   await tick();
   assert.equal(attempts, 1);
-  assert.match(model.switchError, /Waiting for admission/);
+  assert.equal(model.switchError, undefined);
   await tick(); await tick();
   assert.equal(attempts, 1); // no timer retries
   admitted = true;
@@ -334,6 +334,32 @@ test('DecisionEvents admission catches up on lifecycle events and rebinds a repl
   assert.equal(attempts, 3);
   model.dispose();
   assert.equal(releases, 2);
+});
+
+test('timer admission during normal startup never flashes or logs an unavailable warning', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const ctx = fakeContext();
+  ctx.get = name => ctx[name];
+  const warnings = [];
+  ctx.logger = { warn: message => warnings.push(message) };
+  let admitted = false;
+  let attempts = 0;
+  ctx.tuiPluginHost = { subscribeDecision() {
+    attempts++;
+    if (!admitted) throw Object.assign(new Error('Waiting for admission'), { code: 'COMPONENT_NOT_ADMITTED' });
+    return () => {};
+  } };
+  const model = createUiModel(ctx, () => ({ enabled: true }), { watchSwitches: true });
+  t.after(() => model.dispose());
+  await tick();
+  assert.equal(model.switchError, undefined);
+  admitted = true;
+  t.mock.timers.tick(200); await tick();
+  assert.equal(attempts, 2);
+  assert.equal(model.switchError, undefined);
+  assert.deepEqual(warnings, []);
+  t.mock.timers.tick(20000); await tick();
+  assert.equal(attempts, 2);
 });
 
 test('permanent DecisionEvents admission failure surfaces once and stops retrying until host replacement', async () => {

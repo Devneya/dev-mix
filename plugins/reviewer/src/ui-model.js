@@ -112,12 +112,16 @@ export function createUiModel(ctx, readConfig, { watchSwitches = false } = {}) {
       } catch (error) {
         admissionDeadline ??= Date.now() + admissionWindow;
         const expired = Date.now() >= admissionDeadline;
-        const message = `Session switch notifications unavailable: ${expired ? 'Chimney admission window expired. ' : ''}${errorText(error)}`;
-        if (switchError !== message) ctx.logger?.warn?.(message);
-        switchError = message;
         // A missing identity can become admitted on a later activation. Other
         // failures are permanent for this host generation and must surface.
         switchFailed = error?.code !== 'COMPONENT_NOT_ADMITTED';
+        // Normal startup may publish the service before admitting this row.
+        // Report a failure only once admission has actually failed or expired.
+        if (switchFailed || expired) {
+          const message = `Session switch notifications unavailable: ${expired ? 'Chimney admission window expired. ' : ''}${errorText(error)}`;
+          if (switchError !== message) ctx.logger?.warn?.(message);
+          switchError = message;
+        }
         if (!switchFailed && !expired) {
           if (admissionTimer === undefined) {
             admissionTimer = setTimeout(() => { admissionTimer = undefined; scheduleSwitch(); }, admissionInterval);
