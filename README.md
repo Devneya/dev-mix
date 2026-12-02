@@ -4,6 +4,29 @@ dev-mix is a self-contained terminal coding harness built on DeepSeek Harness an
 
 Devneya licenses its dev-mix code under the [Apache License 2.0](LICENSE). Bundled dependencies, assets, and upstream code in patched files retain their respective licenses. The original TUI release remains available under its original terms.
 
+## Local reviewer development
+
+With Node >=24.9.0 and npm, launch the current Path 1 reviewer on unmodified
+DSH **0.2.2-rc.5** + Chimney **0.20.2** from your project directory:
+
+```sh
+node /absolute/path/to/dev-mix/scripts/dev-mix-local.mjs
+```
+
+Use `--help`, `--prepare`, `--refresh`, `--cwd DIR` or `--resume ID` as needed.
+`DEV_MIX_HOME` chooses an absolute isolated data root; the default is
+`$XDG_DATA_HOME/dev-mix-local` or `~/.local/share/dev-mix-local`. The first run
+installs pinned npm dependencies there and links the local reviewer, then
+reuses them. It preserves profile Settings and keeps dependencies outside the
+checkout. Type `/mix` to configure the roles; Esc returns to chat and its
+`Mix: review on` footer. See the [reviewer README](plugins/reviewer/README.md)
+for setup, storage and verification commands.
+
+A real Linux x64 PTY verifies startup, the role scene/toggle, footer and normal
+exit code 0. Live GLM/DeepSeek inference and standalone Go binary packaging
+remain unverified. This development route is separate from the executable
+workflow below.
+
 ## Download and start
 
 When a dev-mix release is available, download the archive for your operating system and CPU from [GitHub Releases](https://github.com/Devneya/dev-mix/releases), extract it, and run the executable from your project directory. The executable is named `dev-mix` on Linux and macOS, and `dev-mix.exe` on Windows.

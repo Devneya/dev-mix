@@ -5,6 +5,52 @@ DSH **0.2.2-rc.5** and Chimney **0.20.2**. It supplies read-only review,
 inline status, native Settings and the `/mix` role picker. Standalone
 executable packaging is separate.
 
+For local development, run the launcher from your project directory (Node
+>=24.9.0 and npm required):
+
+```sh
+node /absolute/path/to/dev-mix/scripts/dev-mix-local.mjs
+```
+
+Use `--help` for all options, `--prepare` to install without launching,
+`--refresh` to replace the pinned runtime, `--cwd /path/to/project` to select a
+workspace, and `--resume SESSION_ID` to reopen a saved session. The default
+workspace is the invoking directory; Chimney applies its normal git-worktree
+root selection. For example, from the dev-mix checkout:
+
+```sh
+node scripts/dev-mix-local.mjs --help
+node scripts/dev-mix-local.mjs --prepare
+node scripts/dev-mix-local.mjs --cwd /path/to/project
+node scripts/dev-mix-local.mjs --resume SESSION_ID
+```
+
+`DEV_MIX_HOME=/absolute/private/path` overrides the local root. Otherwise it is
+`$XDG_DATA_HOME/dev-mix-local` (absolute XDG path) or
+`~/.local/share/dev-mix-local`. The launcher rejects relative overrides, home
+itself, source-checkout paths, and DSH/release data paths or symlink aliases.
+It refuses nonempty directories it does not own. It never uses `DEVNEYA_HOME`
+or the existing `~/.dsh` installation for this runtime.
+
+Official DSH/dsh-base **0.2.2-rc.5**, Chimney **0.20.2**, and Schemastery
+**3.19.0** install under `<DEV_MIX_HOME>/runtime`; the reviewer is file-linked
+from this checkout. Repeat launches reuse that installation. Registry access is
+needed for initial preparation/refresh; no dependency directory is created in
+the checkout. Keep the checkout in place while using the linked plugin.
+The profile is `<DEV_MIX_HOME>/data/profiles/dev-mix-local/package.json`.
+Migration retains custom fields/bundles and never writes user
+`cordis.patch.yml` Settings. The child uses `HOME=<root>/home`,
+`DSH_HOME=<root>/data`, and `DSH_TUI_LANG=en`. Provider setup and saved sessions
+belong to this isolated local home. DSH's unmodified `runProfile()` boots the
+profile; the launcher arms Chimney's official manifest-admission loader on
+that profile root. Shared Schemastery is a host peer, allowing DSH's linked
+profile resolver to supply it without source-tree dependencies.
+
+On first launch, complete setup or press Esc to skip it. The landing prompt
+has no chat footer. Type `/mix` and Enter to create a session and open the role
+picker; Esc returns to chat, where `Mix: review on` is visible. Ctrl-C twice
+exits normally. Configure providers through the normal UI before inference.
+
 Add the installed package to the profile's `dsh.profile.bundles`, after the DSH
 base and Chimney bundles. Its `dsh.bundle.patch` inserts the stable Cordis entry
 `devneya-reviewer`. No upstream source changes or integration patches are needed.
@@ -141,29 +187,27 @@ the session surface. Agent/session disposal emits a final `disposed` snapshot,
 removes the state and subscriptions, and aborts owned work. UI observer failures
 cannot break the main loop. Unsubscribe when a view unmounts.
 
-From this directory, with Node >=24.9.0:
+Run reviewer tests from a disposable external copy to keep dependencies out
+of the checkout. After `--prepare`, from the repository root:
 
 ```sh
-npm install --package-lock=false
-npm test
+scratch=$(mktemp -d)
+cp -R plugins/reviewer "$scratch/reviewer"
+ln -s /absolute/local-root/runtime/node_modules "$scratch/reviewer/node_modules"
+npm --prefix "$scratch/reviewer" test
+rm -rf "$scratch"
 ```
 
 The tested runtime is Node **24.22.0**, npm **11.19.1**. The manifest pins DSH,
-dsh-base, Chimney, Schemastery and the test adapter's pi-ai catalog. Use a fresh directory
-for a clean install. The official Chimney dependency manifests contain bundled
-`workspace:*` references, so this upstream pair does not support an untouched
-`npm ci` reinstall. Do not normalize its manifests or patch upstream. A prepared
-installation of these exact versions can instead be reused by symlinking this
-directory's ignored `node_modules` to that installation's `node_modules`.
+dsh-base, Chimney, Schemastery and the test adapter's pi-ai catalog. The official
+Chimney manifests contain bundled `workspace:*` references, so this upstream
+pair does not support an untouched `npm ci` reinstall. Use the launcher's fresh
+`npm install` preparation/refresh, keeping upstream manifests unchanged.
 
-```sh
-ln -s /absolute/path/to/pinned-install/node_modules ./node_modules
-npm test
-```
-
-`npm test` runs **192 tests: 132 unit and 60 integration**. Stage 2C adds
+`npm test` runs **193 tests: 133 unit and 60 integration**. Stage 2C adds
 40 unit and 18 integration regressions to the Stage 2A/2B suite, covering all
-eight independent audit findings. `npm run test:unit`, `npm run test:integration` and
+eight independent audit findings. Stage 2D adds a startup-admission warning
+regression. `npm run test:unit`, `npm run test:integration` and
 `npm run test:ui` select those groups.
 
 Core integration tests launch fresh DSH profiles in child processes with private
@@ -210,6 +254,28 @@ for byte (4,270 files for the qualified install). Set
 reads the installation and never rewrites it or downloads dependencies.
 
 Test data uses temporary directories and a local placeholder key; no test reads
-a user's provider configuration. Real-provider review quality, a complete
-interactive Chimney PTY boot and standalone-release/platform qualification
-remain outside these test receipts.
+a user's provider configuration. Stage 2D also verifies a real Linux x64 interactive PTY boot with these
+unmodified releases, no source-tree dependencies, and a private home: first-run
+setup dismissal, interactive prompt, `/mix` + Enter, real role scene and toggle
+writes, Esc back to chat, rendered `Mix: review on` footer, preserved invoking
+workspace, and Ctrl-C exit code 0. The reusable fixture answers terminal
+capability probes and makes no inference request:
+
+```sh
+node --test tests/dev-mix-local.test.mjs
+DEV_MIX_HOME=/absolute/empty/local-smoke node scripts/dev-mix-local.mjs --prepare
+DEV_MIX_HOME=/absolute/empty/local-smoke node --test tests/dev-mix-local-pty.mjs
+```
+
+Run those commands from the repository root. Set `DEV_MIX_PTY_EVIDENCE` to an
+ignored directory for raw PTY/screens captures; otherwise none are saved.
+Use a disposable home: the fixture creates a workspace and toggles reviewer
+Settings off/on. Launcher units cover arguments, path boundaries, migration,
+reuse validation, Settings preservation, unrelated dependencies and lock
+handling. Full reviewer, headless and official-tarball integrity checks also
+pass. Reviewer suites run from an identical external source copy with runtime
+dependencies linked there, keeping both checkouts dependency-free.
+
+Live real-provider GLM + DeepSeek inference/review quality, interactive cold
+`/resume`, other platforms and standalone Go binary packaging remain unverified.
+The local launcher is separate from the v0.1.0 executable and release assembly.
