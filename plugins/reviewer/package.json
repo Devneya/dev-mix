@@ -21,6 +21,7 @@
   "devDependencies": {
     "@deepseek-ai/dsh": "0.2.2-rc.5",
     "@deepseek-ai/dsh-base": "0.2.2-rc.5",
-    "@deepseek-harness-tui/dsh-tui": "0.20.2"
+    "@deepseek-harness-tui/dsh-tui": "0.20.2",
+    "@earendil-works/pi-ai": "1.7.0"
   }
 }

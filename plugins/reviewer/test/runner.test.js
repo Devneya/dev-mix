@@ -86,6 +86,19 @@ test('complete text blocks are accepted without duplicating deltas', async () =>
   assert.equal((await runReview(input)).outcome, 'no_issue');
 });
 
+test('interleaved text blocks are assembled in stream block order', async () => {
+  const { input } = fixture([
+    { type: 'block-start', index: 0, blockType: 'text' },
+    { type: 'block-start', index: 1, blockType: 'text' },
+    { type: 'text-delta', index: 1, text: 'Tool evidence is 42, not the claimed 99.' },
+    { type: 'text-delta', index: 0, text: 'VERDICT: FINDINGS' },
+    { type: 'finish', reason: { kind: 'stop' } },
+  ]);
+  const result = await runReview(input);
+  assert.equal(result.outcome, 'findings');
+  assert.equal(result.text, 'Tool evidence is 42, not the claimed 99.');
+});
+
 test('provider and preparation exceptions are incomplete', async () => {
   for (const method of ['resolveModelInfo', 'stream']) {
     const { input } = fixture();

@@ -72,7 +72,7 @@ export async function runReview({ llm, agent, config, kind, cycle, signal }) {
     if (!finish || !['stop', 'max-tokens'].includes(finish.kind)) {
       return result({ outcome: 'incomplete', reason: finish?.kind ?? 'missing_finish' });
     }
-    const verdict = parseVerdict([...blocks.values()].join('\n'));
+    const verdict = parseVerdict([...blocks].sort(([left], [right]) => left - right).map(([, text]) => text).join('\n'));
     if (finish.kind === 'max-tokens') {
       if (verdict.outcome !== 'findings') {
         return result({ outcome: 'incomplete', reason: 'output_exhausted' });

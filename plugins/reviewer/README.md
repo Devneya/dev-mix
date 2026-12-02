@@ -86,12 +86,18 @@ npm install --package-lock=false
 npm test
 ```
 
-The manifest pins DSH, dsh-base, Chimney and Schemastery. Use a fresh directory
+The tested runtime is Node **24.22.0**, npm **11.19.1**. The manifest pins DSH,
+dsh-base, Chimney, Schemastery and the test adapter's pi-ai catalog. Use a fresh directory
 for a clean install. The official Chimney dependency manifests contain bundled
 `workspace:*` references, so this upstream pair does not support an untouched
 `npm ci` reinstall. Do not normalize its manifests or patch upstream. A prepared
 installation of these exact versions can instead be reused by symlinking this
 directory's ignored `node_modules` to that installation's `node_modules`.
+
+```sh
+ln -s /absolute/path/to/pinned-install/node_modules ./node_modules
+npm test
+```
 
 `npm run test:unit` exercises routing, verdicts, scheduler ownership,
 cancellation and state. `npm run test:integration` exercises the real profile
@@ -99,3 +105,13 @@ loader, AgentLoop, loopback SSE provider, disk-backed session resume and
 Chimney rendering. Test data uses temporary directories and a local placeholder
 key. Nothing reads a user's provider configuration. No real-provider quality,
 interactive PTY behavior or standalone-release qualification is claimed.
+
+The Stage 2A suite has **86 tests: 64 unit tests and 22 live integration tests**.
+The integration tests launch fresh DSH profiles in child processes with private
+temporary homes, use only a loopback SSE provider, and remove their session data
+on completion. Cold tests close the live persistence handle, start another
+process, call `ctx.agents.resume()`, then use Chimney's `translateReplay()`,
+projection and actual `TeamMessageBubble` component. They compare live/cold
+sender, text and rendered output and assert zero additional inference calls.
+The mock model capacity is borrowed from the installed upstream catalog;
+test fixtures do not impose an invented generation ceiling or watchdog timer.
