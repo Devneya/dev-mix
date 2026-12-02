@@ -2,14 +2,16 @@ import base64
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import sys
 import tarfile
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-from frozen_tree import archive_path, extract, fetch, pack_reviewer, reviewer_digest, verify
+from frozen_tree import archive_path, extract, fetch, pack_reviewer, prefetch, reviewer_digest, verify
 
 
 class FrozenTreeTests(unittest.TestCase):
@@ -47,6 +49,30 @@ class FrozenTreeTests(unittest.TestCase):
             archive_path(row, cache).write_bytes(b'tampered')
             with self.assertRaisesRegex(ValueError, 'integrity mismatch'):
                 fetch(row, cache)
+
+    def test_prefetch_shared_placements_download_once_and_close_before_publish(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path, row, cache = self.archive(Path(tmp), {'package.json': '{}'})
+            archive_path(row, cache).unlink()
+            streams = []
+            real_digest = hashlib.file_digest
+            real_replace = os.replace
+
+            def digest(stream, algorithm):
+                streams.append(stream)
+                return real_digest(stream, algorithm)
+
+            def replace(source, destination):
+                self.assertTrue(all(stream.closed for stream in streams))
+                return real_replace(source, destination)
+
+            with mock.patch('frozen_tree.urllib.request.urlopen', return_value=io.BytesIO(path.read_bytes())) as download, \
+                 mock.patch('frozen_tree.hashlib.file_digest', side_effect=digest), \
+                 mock.patch('frozen_tree.os.replace', side_effect=replace):
+                prefetch([row, {**row, 'path': 'node_modules/nested/node_modules/example'}], cache)
+            download.assert_called_once()
+            self.assertTrue(all(stream.closed for stream in streams))
+            self.assertEqual(fetch(row, cache).read_bytes(), path.read_bytes())
 
     def test_rejects_archive_traversal_and_escaping_link(self):
         with tempfile.TemporaryDirectory() as tmp:

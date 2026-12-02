@@ -1,6 +1,12 @@
 # Implementation ledger — dev-mix
 
 
+## v0.2.0 Step 4 — native CI cache correction, 2026-12-02
+
+- Initial CI run [46923903410](https://github.com/Devneya/dev-mix/actions/runs/46923903410), source `9e834c5b950d295e50f551ee26275caf00cde66b`, exposed a first-party frozen-installer race on Windows before native DLL qualification. Multiple placements of the same zod archive were downloaded concurrently into one content-addressed cache entry; `os.replace` failed with WinError 5 while another worker read that entry. Windows has 79 duplicate archive placements. Required-target results remain pending at this checkpoint.
+- Both installer assembly and maintainer lock generation now prefetch each distinct content hash once. Temporary integrity-read streams close explicitly before publication. No dependency pins, published upstream bytes, forks or patches change. The regression checks shared placements download once and all integrity-read handles close before replacement; pinned Python 3.14.4 runs **48/48 tests**, and release-input validation passes.
+- Raw logs, API snapshots, Windows report and local verification receipts are private outside this checkout. No v0.2.0 tag has been created; a new exact-source four-target CI and nonpublishing assembly are required after this correction.
+
 ## v0.2.0 Step 3 — local preparation, 2026-12-02
 
 The zero-patch migration and local Step 3 qualification are complete. Required GitHub Actions native qualification and nonpublishing assembly are still pending; no v0.2.0 tag has been created or pushed.

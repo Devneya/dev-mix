@@ -91,7 +91,9 @@ def fetch(row, cache):
         try:
             with os.fdopen(fd, 'wb') as dest, urllib.request.urlopen(row['resolved'], timeout=180) as source:
                 shutil.copyfileobj(source, dest)
-            if base64.b64encode(hashlib.file_digest(open(temporary, 'rb'), 'sha512').digest()).decode() != row['integrity'][7:]:
+            with open(temporary, 'rb') as stream:
+                actual = base64.b64encode(hashlib.file_digest(stream, 'sha512').digest()).decode()
+            if actual != row['integrity'][7:]:
                 raise ValueError('Downloaded npm archive integrity mismatch: ' + row['path'])
             os.replace(temporary, path)
         finally:
@@ -102,6 +104,13 @@ def fetch(row, cache):
     if actual != row['integrity'][7:]:
         raise ValueError('Cached npm archive integrity mismatch: ' + row['path'])
     return path
+
+def prefetch(rows, cache):
+    # Many placements share one content-addressed archive. Fetch it once so
+    # Windows never replaces a cache entry while another worker verifies it.
+    unique = {archive_path(row, cache): row for row in rows}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=12) as pool:
+        list(pool.map(lambda row: fetch(row, cache), unique.values()))
 
 def members(archive):
     """Strip npm's package prefix; reject traversal, devices and escaping links."""
@@ -199,8 +208,7 @@ def generate_locks(repo, cache):
             raise ValueError('Unfrozen reference package: ' + path)
         name = path.rsplit('node_modules/', 1)[1]
         registries.append({'path': path, 'name': spec.get('name', name), **{key: spec[key] for key in ['version', 'resolved', 'integrity']}})
-    with concurrent.futures.ThreadPoolExecutor(max_workers=12) as pool:
-        list(pool.map(lambda row: fetch(row, cache), registries))
+    prefetch(registries, cache)
     metadata = {}
     workspace_by_archive = {}
     links_by_archive = {}
@@ -328,8 +336,7 @@ def assemble(destination, target, cache, node, npm, env, repo=ROOT):
         raise ValueError('Frozen assembly requires a clean directory')
     destination.mkdir(parents=True, exist_ok=True)
     lock = load_lock(target, repo)
-    with concurrent.futures.ThreadPoolExecutor(max_workers=12) as pool:
-        list(pool.map(lambda row: fetch(row, cache), lock['packages']))
+    prefetch(lock['packages'], cache)
     shutil.copyfile(repo / 'runtime/package.json', destination / 'package.json')
     shutil.copyfile(repo / 'runtime/package-lock.json', destination / 'package-lock.json')
     for row in sorted(lock['packages'], key=lambda row: (row['path'].count('/'), row['path'])):
