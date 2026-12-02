@@ -3,10 +3,17 @@ import { selectRoute } from './config.js';
 export const SETTINGS_ID = 'devneya-reviewer';
 export const SCENE_ID = 'devneya-mix';
 
+// Match the pinned Chimney 0.20.2 admission-loader.js retry policy. Its loader
+// can admit from a timer without a public notification, so lifecycle events
+// alone cannot observe every successful admission. These are host values,
+// not reviewer inference budgets or limits on provider diagnostics.
+const admissionInterval = 200;
+const admissionWindow = admissionInterval * 100;
+
 // Soft probes avoid both dependency waits and Cordis's undeclared-service warning.
 export const optional = (ctx, name) => typeof ctx.get === 'function' ? ctx.get(name, false) : ctx[name];
 export const cleanText = value => String(value ?? '').replace(/[\x00-\x1f\x7f-\x9f]/g, ' ').trim();
-export const errorText = error => cleanText(error?.message ?? error).slice(0, 180) || 'Action failed.';
+export const errorText = error => cleanText(error?.message ?? error) || 'Action failed.';
 export const routeText = route => route?.provider && route?.model
   ? `${cleanText(route.provider)}/${cleanText(route.model)} · effort ${cleanText(route.reasoningEffort ?? 'default')}`
   : 'unconfigured';
@@ -17,6 +24,22 @@ export function roleText(override, working) {
   return routeText(selectRoute(working, override));
 }
 
+/** Cordis filters service notifications to the caller's isolation scope. */
+export function watchService(ctx, name, bind) {
+  let value;
+  let release;
+  const refresh = () => {
+    const next = optional(ctx, name);
+    if (value === next) return;
+    release?.();
+    value = next;
+    release = next ? bind() : undefined;
+  };
+  const off = ctx.on('internal/service', changed => { if (changed === name) refresh(); });
+  refresh();
+  return () => { off(); release?.(); };
+}
+
 /** Shared volatile config + foreground binding for the status, command and scene. */
 export function createUiModel(ctx, readConfig, { watchSwitches = false } = {}) {
   const listeners = new Set();
@@ -24,7 +47,13 @@ export function createUiModel(ctx, readConfig, { watchSwitches = false } = {}) {
   let version = 0;
   let sessionId;
   let disposed = false;
-  let retry;
+  let switchHost;
+  let releaseSwitch;
+  let switchError;
+  let switchFailed = false;
+  let switchScheduled = false;
+  let admissionTimer;
+  let admissionDeadline;
   const emit = () => {
     if (disposed) return;
     version++;
@@ -33,16 +62,18 @@ export function createUiModel(ctx, readConfig, { watchSwitches = false } = {}) {
     }
   };
   const activate = id => {
+    scheduleSwitch();
     const next = id === undefined ? undefined : String(id);
     if (sessionId === next || disposed) return;
     sessionId = next;
     emit();
   };
   const agent = () => ctx.agents.list().find(item => String(item.session.id) === sessionId);
-  const foreground = item => item.session.meta?.origin !== 'subagent';
+  const foreground = item => item.session.header?.origin !== 'subagent';
   // Chimney emits no initial session-switched notification. Cover both a plugin
   // loaded before agent creation and one loaded after the initial agent exists.
   off.push(ctx.on('agent/created', ({ agent: item }) => {
+    scheduleSwitch();
     if (sessionId === undefined && foreground(item)) activate(item.session.id);
   }));
   off.push(ctx.on('agent/disposed', ({ agent: item }) => {
@@ -56,27 +87,58 @@ export function createUiModel(ctx, readConfig, { watchSwitches = false } = {}) {
   const initial = ctx.agents.list().find(foreground);
   if (initial) activate(initial.session.id);
 
+  function scheduleSwitch() {
+    if (!watchSwitches || typeof ctx.get !== 'function' || disposed || switchScheduled) return;
+    switchScheduled = true;
+    // Let synchronous loader admission finish before probing the public API.
+    queueMicrotask(() => {
+      switchScheduled = false;
+      if (disposed) return;
+      const host = optional(ctx, 'tuiPluginHost');
+      if (host !== switchHost) {
+        clearTimeout(admissionTimer); admissionTimer = undefined; admissionDeadline = undefined;
+        releaseSwitch?.(); releaseSwitch = undefined;
+        switchHost = host; switchFailed = false; switchError = undefined;
+        emit();
+      }
+      if (!host?.subscribeDecision || releaseSwitch || switchFailed) return;
+      try {
+        releaseSwitch = host.subscribeDecision(ctx, 'tui/session-switched', event => {
+          const item = ctx.agents.list().find(item => String(item.session.id) === String(event.sessionId));
+          if (!item || foreground(item)) activate(event.sessionId);
+        });
+        switchError = undefined;
+        clearTimeout(admissionTimer); admissionTimer = undefined;
+      } catch (error) {
+        admissionDeadline ??= Date.now() + admissionWindow;
+        const expired = Date.now() >= admissionDeadline;
+        const message = `Session switch notifications unavailable: ${expired ? 'Chimney admission window expired. ' : ''}${errorText(error)}`;
+        if (switchError !== message) ctx.logger?.warn?.(message);
+        switchError = message;
+        // A missing identity can become admitted on a later activation. Other
+        // failures are permanent for this host generation and must surface.
+        switchFailed = error?.code !== 'COMPONENT_NOT_ADMITTED';
+        if (!switchFailed && !expired) {
+          if (admissionTimer === undefined) {
+            admissionTimer = setTimeout(() => { admissionTimer = undefined; scheduleSwitch(); }, admissionInterval);
+            admissionTimer.unref?.();
+          }
+        } else {
+          switchFailed = true;
+          clearTimeout(admissionTimer); admissionTimer = undefined;
+        }
+      }
+      emit();
+    });
+  }
+
   if (watchSwitches) {
     if (typeof ctx.get === 'function') {
-      // The host admits package-root dsh-plugin.json asynchronously on profiles
-      // where this row starts before the TUI row. Retry only until admitted;
-      // never self-admit or use host-internal channel/identity APIs.
-      const subscribe = () => {
-        if (disposed) return false;
-        const host = optional(ctx, 'tuiPluginHost');
-        if (!host?.subscribeDecision) return false;
-        try {
-          const release = host.subscribeDecision(ctx, 'tui/session-switched', event => activate(event.sessionId));
-          off.push(release);
-          clearInterval(retry);
-          retry = undefined;
-          return true;
-        } catch { return false; }
-      };
-      if (!subscribe()) {
-        retry = setInterval(subscribe, 100);
-        retry.unref?.();
-      }
+      off.push(ctx.on('internal/service', name => {
+        if (name === 'tuiPluginHost') scheduleSwitch();
+      }));
+      off.push(ctx.on('internal/status', scheduleSwitch, { global: true }));
+      scheduleSwitch();
     } else {
       // Minimal embedders can supply the notification without the plugin host.
       off.push(ctx.on('tui/session-switched', event => activate(event.sessionId)));
@@ -87,6 +149,7 @@ export function createUiModel(ctx, readConfig, { watchSwitches = false } = {}) {
     activate, agent, config: readConfig,
     get sessionId() { return sessionId; },
     get disposed() { return disposed; },
+    get switchError() { return switchError; },
     getSnapshot: () => version,
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
     async write(values) {
@@ -102,7 +165,8 @@ export function createUiModel(ctx, readConfig, { watchSwitches = false } = {}) {
     dispose() {
       if (disposed) return;
       disposed = true;
-      clearInterval(retry);
+      clearTimeout(admissionTimer);
+      releaseSwitch?.();
       for (const release of off.reverse()) release?.();
       listeners.clear();
     },

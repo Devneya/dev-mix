@@ -3,13 +3,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createStateStore } from '../src/state.js';
 import { statusContent, registerStatus } from '../src/ui-status.js';
-import { createUiModel, roleText } from '../src/ui-model.js';
+import { createUiModel, roleText, errorText } from '../src/ui-model.js';
 import { registerSettings } from '../src/ui-settings.js';
 import { registerMixCommand } from '../src/mix-command.js';
 import { applyWorking, registerMixScene } from '../src/mix-scene.js';
 import { apply, inject } from '../src/index.js';
 import { Config } from '../src/config.js';
-import { fakeContext } from './helpers.js';
+import { fakeContext, tick } from './helpers.js';
 
 const phases = [
   ['idle', { phase: 'idle' }, [], 'Mix: review on'],
@@ -50,6 +50,7 @@ test('live incomplete is visible, while dropped or previous-human-turn live outc
   assert.match(statusContent({ phase: 'idle', lastLive }, true).lines[0], /incomplete \(provider error\)/);
   assert.deepEqual(statusContent({ phase: 'idle', lastLive: { ...lastLive, disposition: 'dropped' } }, true).lines, []);
   assert.deepEqual(statusContent({ phase: 'idle', lastLive }, true, 6).lines, []);
+  assert.deepEqual(statusContent({ phase: 'idle', lastLive, turnStartSeq: 6 }, true).lines, []);
 });
 
 function fixture() {
@@ -105,7 +106,7 @@ test('initial boot binds agent/created without a switch event; switching never s
 
 test('late plugin activation binds an existing initial agent and ignores a subagent at boot', () => {
   const ctx = fakeContext();
-  ctx.agent('child').session.meta = { origin: 'subagent' };
+  ctx.agent('child', { origin: 'subagent' });
   ctx.agent('main');
   const model = createUiModel(ctx, () => ({ enabled: true }));
   assert.equal(model.sessionId, 'main');
@@ -259,4 +260,155 @@ test('headless apply requires only agents + llm and acquires no TUI resource', (
 test('role labels preserve effort-only overrides and omit provider secrets', () => {
   assert.equal(roleText({ reasoningEffort: 'low' }), 'inherit working · effort low');
   assert.equal(roleText({ provider: 'p', model: 'm', reasoningEffort: 'x' }), 'p/m · effort x');
+});
+
+test('new child agents cannot take the initial foreground binding from a future root session', () => {
+  const ctx = fakeContext();
+  const model = createUiModel(ctx, () => ({ enabled: true }));
+  ctx.agent('child', { origin: 'subagent' });
+  assert.equal(model.sessionId, undefined);
+  ctx.agent('root');
+  assert.equal(model.sessionId, 'root');
+  model.dispose();
+});
+
+test('all four optional UI services bind on late mount, release on removal, and rebind on replacement', () => {
+  const ctx = fakeContext();
+  const effects = [];
+  ctx.provide = (key, value) => { ctx[key] = value; };
+  ctx.effect = factory => { effects.push(factory()); };
+  apply(ctx, Config({}));
+  const bindings = { commands: 0, tuiScenes: 0, tuiSettingsSections: 0, tuiStatus: 0 };
+  const released = { ...bindings };
+  for (const name of Object.keys(bindings)) {
+    const make = () => ({ [name === 'tuiStatus' ? 'registerView' : 'register']() {
+      bindings[name]++;
+      return () => { released[name]++; };
+    } });
+    ctx[name] = make(); ctx.emit('internal/service', name, ctx[name]);
+    assert.equal(bindings[name], 1);
+    ctx.emit('internal/service', name, ctx[name]);
+    assert.equal(bindings[name], 1);
+    ctx[name] = make(); ctx.emit('internal/service', name, ctx[name]);
+    assert.equal(bindings[name], 2);
+    assert.equal(released[name], 1);
+    delete ctx[name]; ctx.emit('internal/service', name, undefined);
+    assert.equal(released[name], 2);
+    ctx[name] = make(); ctx.emit('internal/service', name, ctx[name]);
+  }
+  for (const release of effects.reverse()) release();
+  for (const name of Object.keys(bindings)) {
+    assert.equal(bindings[name], 3);
+    assert.equal(released[name], 3);
+    ctx.emit('internal/service', name, ctx[name]);
+    assert.equal(bindings[name], 3);
+  }
+});
+
+test('DecisionEvents admission catches up on lifecycle events and rebinds a replaced host without polling', async () => {
+  const ctx = fakeContext();
+  ctx.get = name => ctx[name];
+  let admitted = false;
+  let attempts = 0;
+  let releases = 0;
+  ctx.tuiPluginHost = { subscribeDecision() {
+    attempts++;
+    if (!admitted) throw Object.assign(new Error('Waiting for admission'), { code: 'COMPONENT_NOT_ADMITTED' });
+    return () => { releases++; };
+  } };
+  const model = createUiModel(ctx, () => ({ enabled: true }), { watchSwitches: true });
+  await tick();
+  assert.equal(attempts, 1);
+  assert.match(model.switchError, /Waiting for admission/);
+  await tick(); await tick();
+  assert.equal(attempts, 1); // no timer retries
+  admitted = true;
+  ctx.emit('internal/status', { state: 2 }); await tick();
+  assert.equal(attempts, 2);
+  assert.equal(model.switchError, undefined);
+  ctx.tuiPluginHost = { subscribeDecision() { attempts++; return () => { releases++; }; } };
+  ctx.emit('internal/service', 'tuiPluginHost', ctx.tuiPluginHost); await tick();
+  assert.equal(attempts, 3);
+  assert.equal(releases, 1);
+  ctx.emit('internal/status', { state: 2 }); await tick();
+  assert.equal(attempts, 3);
+  model.dispose();
+  assert.equal(releases, 2);
+});
+
+test('permanent DecisionEvents admission failure surfaces once and stops retrying until host replacement', async () => {
+  const ctx = fakeContext();
+  ctx.get = name => ctx[name];
+  let attempts = 0;
+  const warnings = [];
+  ctx.logger = { warn: message => warnings.push(message) };
+  ctx.tuiPluginHost = { subscribeDecision() { attempts++; throw new Error('DecisionEvents contract refused'); } };
+  const model = createUiModel(ctx, () => ({ enabled: true }), { watchSwitches: true });
+  await tick();
+  for (let count = 0; count < 10; count++) { ctx.emit('internal/status', {}); await tick(); }
+  assert.equal(attempts, 1);
+  assert.equal(warnings.length, 1);
+  assert.match(model.switchError, /contract refused/);
+  model.dispose();
+  ctx.emit('internal/status', {}); await tick();
+  assert.equal(attempts, 1);
+});
+
+test('disposing while a service admission check is queued prevents any late subscription', async () => {
+  const ctx = fakeContext();
+  ctx.get = name => ctx[name];
+  let attempts = 0;
+  ctx.tuiPluginHost = { subscribeDecision() { attempts++; return () => {}; } };
+  const model = createUiModel(ctx, () => ({ enabled: true }), { watchSwitches: true });
+  model.dispose(); await tick();
+  assert.equal(attempts, 0);
+});
+
+test('missing DecisionEvents identity exhausts the pinned host admission window and cancels all retries', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const ctx = fakeContext();
+  ctx.get = name => ctx[name];
+  let attempts = 0;
+  ctx.tuiPluginHost = { subscribeDecision() {
+    attempts++;
+    throw Object.assign(new Error('Host did not admit the component'), { code: 'COMPONENT_NOT_ADMITTED' });
+  } };
+  const model = createUiModel(ctx, () => ({ enabled: true }), { watchSwitches: true });
+  t.after(() => model.dispose());
+  await tick();
+  for (let count = 0; count < 100; count++) { t.mock.timers.tick(200); await tick(); }
+  const settled = attempts;
+  assert.equal(settled, 101); // initial attempt plus the host's 100 retry ticks
+  assert.match(model.switchError, /Chimney admission window expired.*Host did not admit/);
+  t.mock.timers.tick(20000); await tick();
+  ctx.emit('internal/status', {}); await tick();
+  assert.equal(attempts, settled);
+});
+
+test('status refresh never reads or copies session event history and uses the scheduler sequence fence', () => {
+  const f = fixture();
+  const agent = f.ctx.agent();
+  agent.session.snapshotEvents = () => { throw new Error('Session history must not be scanned'); };
+  for (let seq = 0; seq < 100; seq++) {
+    f.states.publish(agent.id, { phase: 'idle', lastHumanSeq: seq,
+      lastLive: { outcome: 'incomplete', reason: 'provider_error', snapshotSeq: seq - 1 } });
+    assert.equal(f.field, 'Mix: review on');
+  }
+  f.states.publish(agent.id, { phase: 'live' });
+  assert.equal(f.field, 'Mix: reviewing');
+  f.dispose(); f.model.dispose();
+});
+
+test('Working save keeps accepted model success in the error when effort persistence throws', async () => {
+  const f = workingFixture();
+  f.channel.setEffort = async () => { throw new Error('effort storage disconnected'); };
+  await assert.rejects(() => applyWorking(f.model, f.channel, { provider: 'new-provider', model: 'new-model' }, 'max'),
+    /Working model new-provider\/new-model selected; thinking effort was not saved: effort storage disconnected/);
+  assert.deepEqual(f.calls, [['switch', 'new-provider', 'new-model']]);
+});
+
+test('UI errors retain complete long provider diagnostics for native wrapping or truncation', () => {
+  const message = 'provider diagnostic '.repeat(20) + 'specific actionable cause';
+  assert.equal(errorText(new Error(message)), message);
+  assert.equal(errorText(new Error('bad\ncontrol\u001btext')), 'bad control text');
 });

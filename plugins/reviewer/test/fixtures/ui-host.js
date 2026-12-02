@@ -33,8 +33,13 @@ export async function mountHost(component, props = {}, { columns = 130, rows = 3
   Object.assign(stdout, { columns, rows, isTTY: true });
   const stdin = new PassThrough();
   Object.assign(stdin, { isTTY: true, setRawMode() {}, ref() {}, unref() {} });
+  let decodedKeys = 0;
+  const KeyboardHost = () => {
+    ui.useInput(() => { decodedKeys++; });
+    return React.createElement(component, { React, ui, ...props });
+  };
   const instance = ui.renderSync(React.createElement(ui.Box, { flexDirection: 'column', width: columns, height: rows },
-    React.createElement(component, { React, ui, ...props })),
+    React.createElement(KeyboardHost)),
   { stdout, stderr, stdin, exitOnCtrlC: false, patchConsole: false, terminalImages: false });
   const frame = () => {
     const screen = instances.get(stdout)?.frontFrame?.screen;
@@ -50,7 +55,14 @@ export async function mountHost(component, props = {}, { columns = 130, rows = 3
   await setTimeout(20); // Let useInput's real effect subscribe before the first byte.
   return {
     frame, get errors() { return errors; },
-    async key(bytes) { stdin.write(bytes); await setTimeout(30); },
+    async key(bytes) {
+      const before = decodedKeys;
+      stdin.write(bytes);
+      // Bare Esc is withheld by the real decoder's 50ms prefix timeout. Wait
+      // for actual delivery before a test releases an in-flight save.
+      await until(() => decodedKeys, count => count > before, 'decoded keyboard input');
+      await setTimeout(30);
+    },
     async close() {
       const exited = instance.waitUntilExit();
       instance.unmount(); await exited; stdin.destroy();

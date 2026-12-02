@@ -24,6 +24,8 @@ const route = { provider: 'fixture-working', model: 'review-main', reasoningEffo
 let disposed = false;
 const previews = [];
 const heldPreviews = new Map();
+const heldActions = new Map();
+let snapshotReads = 0;
 const send = message => process.send?.(message);
 try {
   const dir = options.reopen ? join(options.root, 'dsh/profiles/reviewer-test')
@@ -49,6 +51,9 @@ try {
   const environment = createLaunchEnvironmentSnapshot([{ source: 'process', values: process.env }]);
   ({ ctx } = await runProfile({ environment, profile: 'reviewer-test', patchFiles: [], args: [],
     resolvedProfile: { profile, installAnchor: join(pluginRoot, 'package.json') } }));
+  if (options.initialChild) {
+    handles.push(await ctx.agents.create({ sessionId: `reviewer-child-${randomUUID()}`, meta: { cwd: options.root, origin: 'subagent' }, agentOptions: route }));
+  }
   handle = await ctx.agents.create({ sessionId: `reviewer-ui-${randomUUID()}`, meta: { cwd: options.root }, agentOptions: route });
   handles.push(handle);
 
@@ -73,8 +78,6 @@ try {
     // Same production loader and admission path used by the TUI row. Keep the
     // terminal app itself disabled so tests own isolated input/output streams.
     armAdmissionLoader(ctx);
-    // The plugin may have started before the TUI armed admission. Its public
-    // subscribeDecision retry binds on the next 100ms tick.
     const { decisionHandlersOf } = await upstream('dsh-adapter/decision-guard.js');
     await until(() => decisionHandlersOf(ctx, 'tui/session-switched').length, count => count === 1, 'real admitted session notification');
 
@@ -85,7 +88,7 @@ try {
       if (options.debug) process.stderr.write('status probe: registering probe\n');
       const ready = Promise.withResolvers();
       const fiber = ctx.plugin({ name: 'reviewer-status-render-probe', inject: ['agents'], apply(child) {
-        const model = createUiModel(child, () => probeConfig, { watchSwitches: true });
+        const model = createUiModel(child, () => probeConfig);
         const states = createStateStore();
         const release = registerStatus(child, states, model);
         probe = { model, states };
@@ -121,6 +124,9 @@ try {
     selection: handle.agent.model.current(), working: channel?.working, sessionId: channel?.sessionId,
     reviewerState: ctx.get('reviewer', false)?.getSessionState(handle.agent.id),
     versions: installedVersions(), previews,
+    heldActions: Object.fromEntries([...heldActions].map(([key, value]) => [key, { called: value.called, applied: value.applied }])),
+    snapshotReads,
+    childReviewerState: options.initialChild ? ctx.get('reviewer', false)?.getSessionState(handles[0].agent.id) ?? null : undefined,
   });
   const dispose = async () => {
     if (disposed) return {};
@@ -159,6 +165,23 @@ try {
           case 'mark-error': ctx.emit('agent/error', { agent: handle.agent, error: new Error('Fixture agent failure') }); await setTimeout(30); value = snapshot(); break;
           case 'hold-preview': heldPreviews.set(JSON.stringify(message.route), Promise.withResolvers()); value = snapshot(); break;
           case 'release-preview': heldPreviews.get(JSON.stringify(message.route))?.resolve(); await setTimeout(30); value = snapshot(); break;
+          case 'hold-action': {
+            const original = channel[message.method];
+            const held = { gate: Promise.withResolvers(), called: false, applied: false };
+            heldActions.set(message.method, held);
+            channel[message.method] = async (...args) => {
+              held.called = true;
+              const result = await original(...args);
+              held.applied = result;
+              await held.gate.promise;
+              return result;
+            };
+            value = snapshot(); break;
+          }
+          case 'release-action': heldActions.get(message.method)?.gate.resolve(); await setTimeout(30); value = snapshot(); break;
+          case 'forbid-snapshots':
+            handle.agent.session.snapshotEvents = () => { snapshotReads++; throw new Error('Status must not scan session history'); };
+            value = snapshot(); break;
           case 'unload-plugin': {
             const entry = [...ctx.get('loader').entries()].find(item => item.options.name === '@devneya/dsh-reviewer');
             await entry.fiber.dispose();

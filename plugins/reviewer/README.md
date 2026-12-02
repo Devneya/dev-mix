@@ -16,12 +16,17 @@ provider/model, preview its thinking efforts, then select an effort to apply.
 Live and Final each offer **Inherit working model**, which clears that role's
 entire override. The Working role uses the host's model/effort persistence and
 respects its busy/refusal guards; reviewer roles use DSH Settings. Provider
-credentials stay in their existing provider configuration.
+credentials stay in their existing provider configuration. Reviewer settings
+apply profile-wide; Working selection applies to the current session. Esc waits
+while an accepted save finishes. If model selection succeeds but effort saving
+fails, the error identifies the selected route and the unsaved effort.
 
 `/mix on` and `/mix off` persist the reviewer toggle; `/mix status` prints all
 three roles and the enabled state. Bare `/mix` returns an explicit unavailable
 result in headless DSH. The core reviewer needs only `agents` and `llm`:
 commands, Settings and every Chimney service are soft-probed and optional.
+Optional commands, scene, Settings section and status registrations react to
+Cordis service arrival, removal and replacement without restarting core review.
 The scene and status component create elements and hooks with the host React;
 this package neither imports nor depends on React.
 
@@ -43,7 +48,12 @@ because Chimney emits no initial `tui/session-switched`. Later switches use
 the host-mediated notification. The package-root `dsh-plugin.json` lets
 Chimney's normal Loader admit that optional notification contract; no intercept
 permission or user grant is requested. All registrations and subscriptions are
-released on plugin disposal.
+released on plugin disposal. Admission checks react to service/lifecycle events;
+because the host also admits asynchronously without a notification, a fallback
+uses the pinned host's own 200ms/20-second admission retry window. Success,
+permanent refusal, expiry and disposal stop retries. Admission failures appear
+in status. Delegated child sessions (`session.header.origin: subagent`) are
+excluded from review and initial foreground binding.
 
 Configuration lives in the profile's `cordis.patch.yml`, editable through DSH
 Settings (`ctx.settings.update('devneya-reviewer', values)`). All three fields
@@ -74,6 +84,7 @@ The runner passes every message from `agent.session.deriveMessages()` intact,
 including assistant tool calls and returned results, then appends request-local
 review instructions. It invokes `ctx.llm.stream()` outside AgentLoop with
 `tools: []` and no `toolHistory`. Unexpected reviewer tool calls are rejected;
+the provider adapter may omit developer-role messages without `toolHistory`.
 the reviewer has no tool executor. It can advise the working agent to run a
 check. Verdict syntax is `VERDICT: OK` or `VERDICT: FINDINGS` followed by text.
 
@@ -81,8 +92,13 @@ Every call has an explicit `outcome`: `no_issue`, `findings`, `incomplete`,
 `disabled`, or `unconfigured`. Empty/malformed output, errors, cancellation and
 thinking-only exhaustion are incomplete. A truncated approval cannot approve
 work. Usable findings from an exhausted response retain a coverage note.
+Normalized provider failures preserve their machine-readable `errorCode`.
+Only standalone verdict lines outside fenced examples conflict with FINDINGS;
+findings may quote `VERDICT: OK` in prose or code. OK remains exact.
 
-Nonempty committed tool results schedule asynchronous live review. There is
+Nonempty committed tool results schedule asynchronous live review after every
+call in the assistant's parallel tool batch has settled. Historical surface
+replacements do not trigger review or populate the pending batch. There is
 one live call per session; newer results coalesce into the next call. Newer
 work, completion, cancellation or disposal invalidate old output. Advice never
 triggers review itself. At completion, live work is cancelled and stays
@@ -90,7 +106,14 @@ suppressed through final correction. Final cycle 1 may steer the working agent
 to fix or rebut findings. Cycle 2 may append unresolved disagreement directly
 to the durable surface, leaving the inbox empty and waking no third response.
 Approval, incomplete review and disabled review all release completion; only
-explicit OK reports `no_issue`. A new committed human message resets the cap.
+explicit OK reports `no_issue`. Each eligible root `turn/start` resets the cap,
+including goal-origin turns; correction steps preserve it. Non-reviewer
+`next-step` inbox insertions immediately invalidate old output before commitment
+as a user message. A superseded final attempt does not spend its cycle or mark
+completion reviewed; the next candidate is checked in that same cycle.
+`next-turn` follow-ups belong to the following turn. Editing only Live leaves
+Final running, and editing only Final leaves Live running. An enabled Final
+route edit reruns its held gate within the same cycle.
 
 Chimney recognizes the two-block `Team message from Reviewer:` agent-message
 relay. Live findings and both final cycles use that same framing. The cycle-2
@@ -108,7 +131,10 @@ const unsubscribe = ctx.reviewer.subscribeState(sessionId, snapshot => {
 ```
 
 State includes `phase`, `turn`, `cycle`, `pending`, `liveInFlight`, `snapshotSeq`,
-`lastLive`, `lastFinal`, `lastDelivery`, and `droppedLive`. Outcomes include route
+`lastLive`, `lastFinal`, `lastDelivery`, `droppedLive`, `lastHumanSeq` and
+`turnStartSeq`. Sequence fences update incrementally; status refresh never
+copies or scans the session history, and a turn reset clears `lastLive`.
+Outcomes include route
 and status notes; dropped live outcomes carry `disposition: 'dropped'` and must
 not be shown as current advice. State is process-local; durable findings use
 the session surface. Agent/session disposal emits a final `disposed` snapshot,
@@ -135,9 +161,9 @@ ln -s /absolute/path/to/pinned-install/node_modules ./node_modules
 npm test
 ```
 
-`npm test` runs **134 tests: 92 unit and 42 integration**. The original Stage 2A
-test files remain unchanged (64 unit + 22 integration); Stage 2B adds 28 unit
-and 20 integration tests. `npm run test:unit`, `npm run test:integration` and
+`npm test` runs **192 tests: 132 unit and 60 integration**. Stage 2C adds
+40 unit and 18 integration regressions to the Stage 2A/2B suite, covering all
+eight independent audit findings. `npm run test:unit`, `npm run test:integration` and
 `npm run test:ui` select those groups.
 
 Core integration tests launch fresh DSH profiles in child processes with private
@@ -158,8 +184,14 @@ settings in a new process; and unload the plugin with zero remaining views,
 fields, sections, commands or session-switch subscriptions. Status rendering
 uses controlled snapshots for each phase; a real channel switch separately
 checks the actual reviewer's foreground binding.
+Additional lifecycle integration uses the released Cordis implementation to
+exercise late optional-service mounts, replacement, cleanup and permanent
+DecisionEvents admission refusal. Status refresh tests forbid session snapshot
+reads. Working-save tests wait for actual decoded Esc delivery while both
+model and effort persistence are held in flight.
 
-`npm run test:headless` reruns **all 86 original Stage 2A tests** with the
+`npm run test:headless` reruns **128 core tests (95 unit + 33 integration)**,
+including the Stage 2C regressions, with the
 Chimney extension, scene, settings-section and plugin-host rows disabled and
 their absence explicitly checked. A separate UI integration case also loads
 a DSH-only profile with no Chimney bundle. Commands and Settings remain optional

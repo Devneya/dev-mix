@@ -16,14 +16,18 @@ export async function applyWorking(model, channel, route, effort, isCurrent = ()
   guard();
   if (typeof channel.switchModel === 'function') {
     if (!await channel.switchModel(route.provider, route.model)) throw new Error('Working model change refused. Check the current turn and provider.');
-    guard();
-    if (effort !== undefined) {
-      if (typeof channel.setEffort === 'function') {
-        if (!await channel.setEffort(effort)) throw new Error('Model selected; thinking effort was refused. Reopen the picker to retry.');
-      } else {
-        if (!agent?.model?.select) throw new Error('Model selected; thinking effort selection is unavailable.');
-        agent.model.select({ ...route, reasoningEffort: effort });
+    try {
+      guard();
+      if (effort !== undefined) {
+        if (typeof channel.setEffort === 'function') {
+          if (!await channel.setEffort(effort)) throw new Error('thinking effort was refused. Reopen the picker to retry.');
+        } else {
+          if (!agent?.model?.select) throw new Error('thinking effort selection is unavailable.');
+          agent.model.select({ ...route, reasoningEffort: effort });
+        }
       }
+    } catch (error) {
+      throw new Error(`Working model ${route.provider}/${route.model} selected; thinking effort was not saved: ${errorText(error)}`);
     }
   } else {
     if (!agent?.model?.select) throw new Error('Working model selection is unavailable.');
@@ -45,7 +49,6 @@ export function createMixScene(model) {
     const [effortCursor, setEffortCursor] = React.useState(0);
     const [preview, setPreview] = React.useState();
     const [retry, setRetry] = React.useState(0);
-    const [saving, setSaving] = React.useState(false);
     const [notice, setNotice] = React.useState('');
     const [failed, setFailed] = React.useState(false);
     const mounted = React.useRef(true);
@@ -98,7 +101,7 @@ export function createMixScene(model) {
 
     async function run(action, success) {
       if (locked.current) return;
-      locked.current = true; setSaving(true); setFailed(false); setNotice('Saving…');
+      locked.current = true; setFailed(false); setNotice('Saving…');
       try {
         await action();
         if (mounted.current) { setPage('roles'); setNotice(success); }
@@ -106,13 +109,12 @@ export function createMixScene(model) {
         if (mounted.current) { setFailed(true); setNotice(errorText(error)); }
       } finally {
         locked.current = false;
-        if (mounted.current) setSaving(false);
       }
     }
 
     async function openModels() {
       if (locked.current) return;
-      locked.current = true; setSaving(true); setFailed(false); setNotice('Loading models…');
+      locked.current = true; setFailed(false); setNotice('Loading models…');
       const captured = sessionId;
       try {
         if (typeof channel.listModels !== 'function') throw new Error('The model catalog is unavailable.');
@@ -128,17 +130,16 @@ export function createMixScene(model) {
         if (mounted.current) { setFailed(true); setNotice(errorText(error)); }
       } finally {
         locked.current = false;
-        if (mounted.current) setSaving(false);
       }
     }
 
     ui.useInput((_input, key) => {
+      if (locked.current) return;
       if (key.escape) {
-        if (saving || page === 'roles') close();
+        if (page === 'roles') close();
         else { setPage(page === 'efforts' ? 'models' : 'roles'); setNotice(''); setFailed(false); }
         return;
       }
-      if (locked.current) return;
       if (key.upArrow || key.downArrow) {
         const step = key.upArrow ? -1 : 1;
         const move = (value, count) => count ? (value + step + count) % count : 0;
@@ -185,7 +186,7 @@ export function createMixScene(model) {
 
     return h(ui.Box, { flexDirection: 'column', flexGrow: 1, paddingX: 1 },
       h(ui.Text, { bold: true, color: 'accent' }, 'Mix / Reviewer'),
-      h(ui.Text, { color: 'subtle' }, 'Models and thinking effort for this session'),
+      h(ui.Text, { color: 'subtle' }, 'Working: this session · Reviewer settings: profile-wide'),
       ...roles.map((name, index) => h(ui.Text, { key: name, bold: page === 'roles' && role === index,
         color: page === 'roles' && role === index ? 'accent' : undefined, wrap: 'truncate-end' },
       `${page === 'roles' && role === index ? '›' : ' '} ${name}: ${summary[index]}`)),

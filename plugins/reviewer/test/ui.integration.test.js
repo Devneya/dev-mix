@@ -344,3 +344,81 @@ test('a real DSH-only profile loads the plugin with every Chimney TUI service ab
   const status = await app.command('/mix status');
   assert.match(status.result.result.text, /Reviewer: enabled/);
 });
+
+test('real child header cannot capture initial UI binding before the root agent', async t => {
+  const app = await startUi(t, { initialChild: true });
+  const initial = await app.snapshot();
+  assert.equal(initial.childReviewerState, null);
+  const failed = await app.request({ action: 'mark-error' });
+  assert.equal(field(failed).text, 'Mix: incomplete');
+});
+
+test('Esc cannot close the real scene during either accepted Working model or effort save', async t => {
+  const app = await startUi(t);
+  await app.command('/mix');
+  assert.match((await app.snapshot()).screen, /Reviewer settings: profile-wide/);
+  await openRole(app, 'Working model');
+  await select(app, /^fixture-live\/review-live$/);
+  await app.key(enter);
+  await app.waitFor(value => value.screen.includes('choose thinking effort'));
+  await select(app, /^low(?: \(|$)/i);
+  await app.request({ action: 'hold-action', method: 'switchModel' });
+  await app.request({ action: 'hold-action', method: 'setEffort' });
+  await app.key(enter);
+  await app.waitFor(value => value.heldActions.switchModel.applied === true);
+  let value = await app.key(esc);
+  assert.equal(value.scene, 'devneya-mix');
+  assert.match(value.screen, /Saving…/);
+  await app.request({ action: 'release-action', method: 'switchModel' });
+  await app.waitFor(value => value.heldActions.setEffort.applied === true);
+  value = await app.key(esc);
+  assert.equal(value.scene, 'devneya-mix');
+  await app.request({ action: 'release-action', method: 'setEffort' });
+  value = await app.waitFor(value => value.screen.includes('Working model saved.'));
+  assert.deepEqual(value.selection, { provider: 'fixture-live', model: 'review-live', reasoningEffort: 'low' });
+  await app.key(esc);
+  assert.equal((await app.waitFor(value => !value.scene)).screen, 'Conversation');
+});
+
+test('real effort persistence exception reports the selected Working route after Esc during save', async t => {
+  const app = await startUi(t);
+  await app.command('/mix');
+  await openRole(app, 'Working model');
+  await select(app, /^fixture-live\/review-live$/);
+  await app.key(enter);
+  await app.waitFor(value => value.screen.includes('choose thinking effort'));
+  await select(app, /^low(?: \(|$)/i);
+  await app.request({ action: 'hold-action', method: 'switchModel' });
+  await app.request({ action: 'failure', method: 'setEffort', text: 'Effort storage disconnected' });
+  await app.key(enter);
+  await app.waitFor(value => value.heldActions.switchModel.applied === true);
+  await app.key(esc);
+  await app.request({ action: 'release-action', method: 'switchModel' });
+  const value = await app.waitFor(value => value.screen.includes('thinking effort was not saved'));
+  assert.equal(value.scene, 'devneya-mix');
+  assert.equal(value.selection.provider, 'fixture-live');
+  assert.equal(value.selection.model, 'review-live');
+  assert.match(value.screen, /Working model fixture-live\/review-live selected/);
+  assert.match(value.screen, /Effort storage disconnected/);
+});
+
+test('real status projection refreshes across all events without copying the session snapshot', async t => {
+  const app = await startUi(t, { statusProbe: true });
+  await app.request({ action: 'forbid-snapshots' });
+  for (const phase of ['live', 'final', 'awaiting-correction', 'settled', 'idle']) {
+    const value = await app.request({ action: 'publish', state: { phase, cycle: 1 } });
+    assert.equal(value.snapshotReads, 0);
+    assert.equal(value.renderErrors, '');
+  }
+});
+
+test('real native scene retains a long error and lets the host layout choose visible text', async t => {
+  const app = await startUi(t, { columns: 500 });
+  await app.command('/mix');
+  const message = 'Provider detail '.repeat(16) + 'ACTIONABLE_TAIL';
+  await app.request({ action: 'failure', method: 'listModels', text: message });
+  await select(app, /^Working model:/);
+  await app.key(enter);
+  const value = await app.waitFor(value => value.screen.includes('ACTIONABLE_TAIL'));
+  assert.ok(value.screen.includes(message));
+});

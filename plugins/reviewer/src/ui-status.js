@@ -2,7 +2,7 @@
 import { cleanText, optional } from './ui-model.js';
 
 /** Pure projection; dropped live work never becomes current UI advice. */
-export function statusContent(state, enabled, humanSeq = -Infinity) {
+export function statusContent(state, enabled, humanSeq = Math.max(state?.lastHumanSeq ?? -Infinity, state?.turnStartSeq ?? -Infinity)) {
   const quiet = { lines: [], field: enabled ? 'Mix: review on' : 'Mix: review off', tone: 'dim' };
   if (!enabled || !state || state.phase === 'disposed') return quiet;
   const live = state.lastLive?.disposition !== 'dropped' && (state.lastLive?.snapshotSeq ?? Infinity) >= humanSeq ? state.lastLive : undefined;
@@ -48,9 +48,11 @@ export function registerStatus(ctx, reviewer, model) {
       binding = model.sessionId;
       unsubscribeState = binding === undefined ? undefined : reviewer.subscribeState(binding, refresh);
     }
-    const events = model.agent()?.session.snapshotEvents?.() ?? [];
-    const human = events.findLast(event => event.type === 'user/message' && event.data.source?.kind === 'user');
-    const next = statusContent(binding === undefined ? undefined : reviewer.getSessionState(binding), model.config().enabled, human?.seq);
+    const next = statusContent(binding === undefined ? undefined : reviewer.getSessionState(binding), model.config().enabled);
+    if (model.switchError) {
+      next.lines = [next.lines[0], model.switchError].filter(Boolean);
+      next.tone = 'warning';
+    }
     const key = `${next.field}:${next.tone}`;
     if (fieldKey !== key) {
       const previous = disposeField;
