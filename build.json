@@ -1,13 +1,13 @@
 {
   "product": "dev-mix",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "repository": "Devneya/dev-mix",
   "node": "24.22.0",
   "go": "1.27.2",
-  "dsh": "0.2.0-rc.2",
-  "tui": "0.15.0",
-  "tuiSource": "18e4a206afc367f055a2b3379bb221abcbb5d99e",
-  "dshSource": "639ed015397290b3745d163aafe02ffee4aa3f84",
+  "dsh": "0.2.2-rc.5",
+  "tui": "0.20.2",
+  "tuiSource": "55b33aea793f34e3cab48a5579f3e7595031e72e",
+  "dshSource": "9c2670d3bce5275e0d1610272958121af87787bb",
   "npm": "11.19.1",
   "python": "3.14.4",
   "payloadFormatVersion": 1,
@@ -42,5 +42,7 @@
   "linuxAcceptanceImages": {
     "linux-x64": "docker.io/library/ubuntu@sha256:08ea48a03a3e78ebc7cd526e6a275053223aadd88bfc09cc49b06d5281525fde",
     "linux-arm64": "docker.io/library/ubuntu@sha256:30dfd7fe96f97c5f5ddf388ce8d098aa509644ad68fdef67244fb71b8169ffcb"
-  }
+  },
+  "reviewer": "0.1.0",
+  "reviewerPackage": "@devneya/dsh-reviewer"
 }

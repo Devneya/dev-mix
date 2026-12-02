@@ -15,13 +15,14 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-from apply_patches import apply
+from frozen_tree import assemble
 
 if not __debug__:
     raise RuntimeError('Optimized Python is unsupported: required build checks must remain enabled')
 
 REPO = Path(__file__).resolve().parents[1]
-BUILD = REPO / '.build'
+BUILD = Path(os.environ.get('DEVNEYA_BUILD_DIR', REPO / '.build')).resolve()
+DIST = Path(os.environ.get('DEVNEYA_DIST_DIR', REPO / 'dist')).resolve()
 CONFIG = json.loads((REPO / 'build.json').read_text())
 CHECKSUMS = json.loads((REPO / 'node-checksums.json').read_text())
 
@@ -167,9 +168,7 @@ def main():
     if install.exists():
         shutil.rmtree(install)
     install.mkdir(parents=True)
-    for name in ['package.json', 'package-lock.json']:
-        shutil.copyfile(REPO / 'runtime' / name, install / name)
-    lock_before = sha(install / 'package-lock.json')
+    lock_before = sha(REPO / 'runtime/package-lock.json')
     env = {k:v for k,v in os.environ.items() if not k.lower().startswith('npm_config_')}
     env.pop('NODE_OPTIONS', None); env.pop('NODE_PATH', None)
     builder_home=BUILD/('builder-home-'+target);builder_home.mkdir(parents=True,exist_ok=True,mode=0o700)
@@ -178,13 +177,19 @@ def main():
     if target.startswith('windows'):
         env.update(APPDATA=str(builder_home/'AppData/Roaming'),LOCALAPPDATA=str(builder_home/'AppData/Local'))
     env.update(PATH=str(node.parent) + os.pathsep + env.get('PATH', ''), npm_config_cache=str(BUILD / 'npm-cache'), npm_config_userconfig=str(REPO / 'runtime' / 'builder.npmrc'), npm_config_globalconfig=str(REPO / 'runtime' / 'global.npmrc'))
-    run([node, npm, 'ci', '--strict-peer-deps', '--omit=dev', '--include=optional', '--no-audit', '--no-fund', '--strict-allow-scripts'], cwd=install, env=env)
-    if sha(install / 'package-lock.json') != lock_before:
-        raise ValueError('Frozen install modified lockfile')
-    apply(install / 'node_modules', REPO / 'artifacts' / target / 'integration.diff')
-    run([node, npm, 'ls', '--all'], cwd=install, env=env)
+    cache = Path(os.environ.get('DEVNEYA_ARCHIVE_CACHE', BUILD / 'npm-archives')).resolve()
+    receipt = assemble(install, target, cache, node, npm, env)
+    repeated = BUILD / ('repeat-' + target)
+    if repeated.exists():
+        shutil.rmtree(repeated)
+    repeat_receipt = assemble(repeated, target, cache, node, npm, env)
+    if receipt != repeat_receipt:
+        raise ValueError('Clean-directory frozen assembly is not reproducible')
+    shutil.rmtree(repeated)
+    write_json(REPO / 'artifacts' / target / 'zero-patch-verification.json', {**receipt, 'cleanAssemblies': 2, 'reproducible': True})
+    if sha(REPO / 'runtime/package-lock.json') != lock_before:
+        raise ValueError('Frozen assembly modified reference lockfile')
     run([node, REPO / 'scripts/verify_dependencies.mjs', install], env=env)
-    run([node, '--test', '--test-isolation=none', REPO / 'tests/integration-patches.test.mjs'], env={**env,'DEVNEYA_TEST_APP':str(install)})
     stage = BUILD / ('stage-' + target)
     if stage.exists():
         shutil.rmtree(stage)
@@ -223,12 +228,11 @@ def main():
             info.create_system=3; info.external_attr=(stat.S_IFREG | spec['mode']) << 16; info.compress_type=zipfile.ZIP_DEFLATED
             with (stage / name).open('rb') as source_file, archive.open(info, 'w', force_zip64=True) as dest:
                 shutil.copyfileobj(source_file, dest)
-    patch_sha = hashlib.sha256((REPO / 'patches/integration.json').read_bytes()).hexdigest()
-    identity = {'sourceCommit':source,'target':target,'abi':'glibc-2.35' if target.startswith('linux') else CONFIG['targets'][target]['baseline'],'nodeArchiveSha256':node_sha,'lockfileSha256':lock_before,'integrationPatchSha256':patch_sha,'payloadSha256':sha(payload),'payloadFormatVersion':CONFIG['payloadFormatVersion']}
+    identity = {'sourceCommit':source,'target':target,'abi':'glibc-2.35' if target.startswith('linux') else CONFIG['targets'][target]['baseline'],'nodeArchiveSha256':node_sha,'lockfileSha256':lock_before,'placementLockSha256':receipt['placementLockSha256'],'reviewerSha256':receipt['reviewerSha256'],'payloadSha256':sha(payload),'payloadFormatVersion':CONFIG['payloadFormatVersion']}
     full = hashlib.sha256(json.dumps(identity, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()).hexdigest()
-    meta = {'schemaVersion':1,'product':CONFIG['product'],'version':CONFIG['version'],'buildId':full[:20],'fullIdentity':full,'sourceCommit':source,'target':target,'nodeVersion':CONFIG['node'],'dshVersion':CONFIG['dsh'],'tuiVersion':CONFIG['tui'],'identity':identity,'files':files,'releaseEligible':not dirty and not args.candidate,'toolchain':{'go':CONFIG['go'],'python':platform.python_version(),'npm':CONFIG['npm']},'runner':{'os':platform.platform(),'image':os.environ.get('ImageOS','local'),'imageVersion':os.environ.get('ImageVersion','local')},'baseline':CONFIG['targets'][target]['baseline'],'patchesSha256':patch_sha,'dependencyCount':len(components)}
+    meta = {'schemaVersion':1,'product':CONFIG['product'],'version':CONFIG['version'],'buildId':full[:20],'fullIdentity':full,'sourceCommit':source,'target':target,'nodeVersion':CONFIG['node'],'dshVersion':CONFIG['dsh'],'tuiVersion':CONFIG['tui'],'reviewerVersion':CONFIG['reviewer'],'reviewerPackage':CONFIG['reviewerPackage'],'identity':identity,'files':files,'releaseEligible':not dirty and not args.candidate,'toolchain':{'go':CONFIG['go'],'python':platform.python_version(),'npm':CONFIG['npm']},'runner':{'os':platform.platform(),'image':os.environ.get('ImageOS','local'),'imageVersion':os.environ.get('ImageVersion','local')},'baseline':CONFIG['targets'][target]['baseline'],'zeroPatch':receipt,'dependencyCount':len(components)}
     write_json(generated / 'metadata.json', meta)
-    out = REPO / 'dist' / target
+    out = DIST / target
     out.mkdir(parents=True, exist_ok=True)
     binary = out / (CONFIG['product'] + ('.exe' if target.startswith('windows') else ''))
     goenv = {**env,'CGO_ENABLED':'0','GOTOOLCHAIN':'local','GOPATH':str(BUILD/'go'),'GOCACHE':str(BUILD/'go-cache'),'GOOS':target.split('-')[0],'GOARCH':'amd64' if target.endswith('x64') else 'arm64'}
