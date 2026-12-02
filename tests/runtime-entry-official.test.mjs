@@ -154,7 +154,7 @@ test('managed overlay keeps both plugin installers disabled despite user enable 
 test('official real PTY renders frontend and reviewer /mix; /update stays unavailable without profile argv', options, async t => {
   const f = await fixture(t);
   const { default: pty } = await import(pathToFileURL(join(official, 'node-pty/lib/index.js')).href);
-  const screen = new Screen(140, 45);
+  let screen = new Screen(140, 45);
   const replies = new TerminalReplies();
   let raw = '';
   let exited;
@@ -173,12 +173,29 @@ test('official real PTY renders frontend and reviewer /mix; /update stays unavai
     }
     captures[label] = screen.text();
   }
-  async function command(text) { child.write(text); await delay(200); child.write('\r'); }
-  try {
-    await until(text => /Welcome to dsh-TUI|Say something, or type|Mix: review on/.test(text), 'startup');
+  async function command(text) {
+    // A replacement can paint its composer before its raw-input handoff is
+    // finished. Submit once only after the actual input row echoes the text.
+    const end = Date.now() + 35000;
+    const echoed = () => screen.text().split('\n').some(line => /⌸\s+❯|│\s*⌘/.test(line) && line.includes(text));
+    while (!echoed()) {
+      assert.doesNotMatch(raw, failure);
+      assert(!exited, `PTY exited before input: ${JSON.stringify(exited)}`);
+      assert(Date.now() < end, `Composer did not accept ${text}\n${screen.text()}`);
+      child.write('\x15' + text);
+      await delay(250);
+    }
+    child.write('\r');
+  }
+  const composer = text => /Say something, or type \/|⌸\s+❯|│\s*⌘/.test(text);
+  async function ready(label) {
+    await until(text => /Welcome to dsh-TUI/.test(text) || composer(text), `${label} startup`);
     if (/Welcome to dsh-TUI/.test(screen.text())) { await delay(700); child.write('\x1b'); }
-    await until(text => /Say something, or type|Mix: review on/.test(text), 'landing');
+    await until(composer, label);
     await delay(700);
+  }
+  try {
+    await ready('landing');
     await command('/mix');
     await until(text => /Mix \/ Reviewer/.test(text) && /Live reviewer/.test(text) && /Final reviewer/.test(text), 'mix');
     child.write('\x1b');
@@ -188,6 +205,8 @@ test('official real PTY renders frontend and reviewer /mix; /update stays unavai
     await delay(300);
     child.write('\x15');
     await command('/restart');
+    // Old composer pixels cannot establish replacement-process readiness.
+    screen = new Screen(140, 45);
     const restartLog = join(f.home, '.dsh-tui/restart.log');
     const restartEnd = Date.now() + 35000;
     while (!(await readFile(restartLog, 'utf8').catch(() => '')).includes('boot: UI mounted')) {
@@ -196,11 +215,7 @@ test('official real PTY renders frontend and reviewer /mix; /update stays unavai
       assert(Date.now() < restartEnd, 'Internal restart failed to re-enter the official frontend');
       await delay(50);
     }
-    await until(text => /Say something, or type|Mix: review on/.test(text), 'restarted');
-    await delay(1000); // Let the replacement finish its terminal capability/input handoff.
-    child.write('\x1b'); // Cancel an unconfigured provider prompt if the launchpad opened one.
-    await delay(200);
-    child.write('\x15');
+    await ready('restarted');
     await command('/mix');
     await until(text => /Mix \/ Reviewer/.test(text) && /Live reviewer/.test(text) && /Final reviewer/.test(text), 'mix after restart');
     child.write('\x1b');
