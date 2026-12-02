@@ -26,17 +26,15 @@ A real Linux x64 PTY verifies startup, the role scene/toggle, footer and normal
 exit code 0. Live GLM/DeepSeek review quality remains unverified. Standalone v0.2.0 qualification is tracked in the [implementation ledger](IMPLEMENTATION_LEDGER.md). This development route is separate from the executable
 workflow below.
 
-## v0.2.0 candidate
+## v0.2.0
 
 The compatibility set is DSH/dsh-base **0.2.2-rc.5**, Chimney **0.20.2**, and first-party **@devneya/dsh-reviewer 0.1.0**. DSH remains a release candidate. Build tools remain Node 24.22.0, npm 11.19.1, Go 1.27.2 and Python 3.14.4. Frozen target placement locks verify official npm archives by SHA-512 SRI; the ten bundled workspace references stay unchanged. No upstream forks or patches are used.
 
-Local Linux x64 and GitHub Actions results are recorded separately in the [implementation ledger](IMPLEMENTATION_LEDGER.md). All four native Linux/macOS CI receipts and the nonpublishing assembly rehearsal must pass before Step 4 tagging. Windows remains conditional. No v0.2.0 tag or publication is authorized by Step 3.
-
-Local Linux x64 qualification passes all 32 packaged acceptance scenarios and 17 doctor checks, including cold offline startup in Ubuntu 22.04. The build host is Ubuntu 24.04.4; native GitHub Actions qualification remains pending.
+[v0.2.0 is published](https://github.com/Devneya/dev-mix/releases/tag/v0.2.0) for Linux x64/arm64 and macOS x64/arm64. Every distributed executable passed all 32 native packaged acceptance scenarios with zero cleanup failures. The [implementation ledger](IMPLEMENTATION_LEDGER.md) records the source, qualification runs, tag, asset digests and verification. Windows is omitted because its native DLL qualification failed.
 
 ## Download and start
 
-When a dev-mix release is available, download the archive for your operating system and CPU from [GitHub Releases](https://github.com/Devneya/dev-mix/releases), extract it, and run the executable from your project directory. The executable is named `dev-mix` on Linux and macOS, and `dev-mix.exe` on Windows.
+Download the archive for your operating system and CPU from [dev-mix v0.2.0](https://github.com/Devneya/dev-mix/releases/tag/v0.2.0), extract it, and run the executable from your project directory. The executable is named `dev-mix` on Linux and macOS, and `dev-mix.exe` on Windows.
 
 ```sh
 cd /path/to/project

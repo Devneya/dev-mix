@@ -1,5 +1,39 @@
 # Implementation ledger — dev-mix
 
+## v0.2.0 Step 4 — published and verified, 2026-12-02
+
+- **Published:** [dev-mix v0.2.0](https://github.com/Devneya/dev-mix/releases/tag/v0.2.0) at **2026-12-02T22:42:47Z**, Release ID `466989540`, `draft: false`, `prerelease: false`. The [live release API](https://api.github.com/repos/Devneya/dev-mix/releases/tags/v0.2.0) exposes all seven expected assets.
+- **Qualified source:** `32a4b7487e78f235f993700f259a3a4441eadb44` was clean local HEAD and exact origin/main HEAD through publication. CI [46959752801](https://github.com/Devneya/dev-mix/actions/runs/46959752801) passed unit, all four required native targets (**32/32 each, zero cleanup failures**) and nonpublishing assembly job `143802620534`. Attempt 2 retried only macOS ARM64 after hosted-runner acquisition failed; the other complete source-bound successes were retained. No scenario results or source revisions were combined.
+- **Fresh annotated tag:** `v0.2.0` object **`66fcbbd1bdc70ffa8ce29d038393d258d954cb1c`**, peeled commit **`32a4b7487e78f235f993700f259a3a4441eadb44`**. No release or draft existed at the final pre-tag check; version validation passed. The old unpublished object `eba35f880ef41c7228e2f0b9b7e96e54154ed7eb` was preserved, then the local/remote tag was deleted with an exact old-object lease and freshly created/pushed. Remote tag, peeled source and main were re-read after push and again after publication.
+- **Release workflow:** [46976346785](https://github.com/Devneya/dev-mix/actions/runs/46976346785), completed **success**, attempt 2. All four tag-built executables independently passed all 32 scenarios with zero cleanup failures. Initial publishing stopped safely after creating empty draft `466989540`, because its immediate follow-up list request did not expose that draft. After it became visible, a publisher-only retry resumed the same empty draft, verified uploaded digests and published it. Source, tag and native artifacts stayed unchanged; no publisher checks were relaxed.
+- **First-party fix:** `32a4b7487e78f235f993700f259a3a4441eadb44` bounds runtime digest readers and reuses their buffers, retaining complete integrity validation and existing startup deadlines. The previously failing Intel concurrency, roll-forward and relocation scenarios now pass. Go race/vet, local full-tree validation and all required native receipts qualify this fix. No upstream forks, patches, manifest normalization or dependency-pin changes were introduced.
+- **Verified public bytes:** downloaded all seven assets and compared every SHA-256/size to the live API. Each platform archive's executable digest, version/build/source identity, placement lock, notices/SBOM and complete acceptance receipt validate. The native-source archive validates against the committed source index. All six checksum entries agree; the five provenance subjects, source commit and release run agree. Build IDs below also agree with rehearsal identities. Raw captures remain private outside this checkout.
+- **Windows omitted:** its source-bound report identifies `msvcp140.dll`, `vcruntime140.dll` and `vcruntime140_1.dll` at the native DLL gate. No Windows archive or unqualified replacement DLL was distributed. GitHub's Actions/webhooks incident was resolved at 20:51 UTC before this tag was pushed.
+
+Every distributed target below passed **32/32 with zero cleanup failures** in the tag workflow:
+
+| Target | Build ID | Published executable SHA-256 |
+| --- | --- | --- |
+| linux-x64 | `9cb0aad9978aff50eb4a` | `a4aec5cdf957db0d49b5b925ca76e27e911d4f480874a9efef4bc7615df282af` |
+| linux-arm64 | `cfef1119959bc35e29d1` | `579ee66c7a7c441e688b1b27b99692925095917ffb5f69b8a562702921067b41` |
+| darwin-arm64 | `d1e84ec4665202ab1844` | `a0b607980e11a7ea0949d6fac5b1e88d4c976a98fdde8156e35cbe0acdd4fffb` |
+| darwin-x64 | `679e983cd70ce16d2db5` | `215a71345c4c9846cd30d7d4271a76c9dae328ea95e3eccf298b4d1a8978ce74` |
+
+Published asset digests:
+
+| Asset | SHA-256 |
+| --- | --- |
+| `dev-mix-v0.2.0-linux-x64.tar.gz` | `267b6fc2aa2dbc942eb86e0952a7c40239dfff63e203781d86cf3570a688a383` |
+| `dev-mix-v0.2.0-linux-arm64.tar.gz` | `08838a6f9bc06aef115cce210c39d0d0bec36e1ac4b03a0ed6cb96a0098aee93` |
+| `dev-mix-v0.2.0-darwin-arm64.tar.gz` | `d9e64706e865e419e69e6ef29057c11674c3d33257cac216eacb82f865c8fa20` |
+| `dev-mix-v0.2.0-darwin-x64.tar.gz` | `30e0274c784303889bb1b0579e283afebd6dc18d329803235d4a32652b63b08d` |
+| `dev-mix-v0.2.0-native-sources.tar.gz` | `688c89bc36b7448edc8501c02e66c7c73d672390c0dcfe3f0b21fd22d5858e5e` |
+| `provenance.sigstore.json` | `700572b8e61e8e4d0bef06b453700134071350f0a7a33be238b58f6fbcee1951` |
+| `SHA256SUMS` | `3c6e24ea12f0d3be16924e408509e87c65dfaf68df8b78d91e8388bc20265aba` |
+
+This post-publication documentation checkpoint advances main after the verified release; the published tag remains fixed on the qualified source above.
+
+
 ## v0.2.0 Step 4 — bounded runtime validation, 2026-12-02
 
 - Resumed CI [46940277780](https://github.com/Devneya/dev-mix/actions/runs/46940277780) on `89ba10a561424503c970536ea862d775ebee79cf` failed: unit and three native targets passed, but macOS Intel reported **29/32**, zero cleanup failures. Concurrency exceeded its 180-second UI deadline; roll-forward and relocation exceeded their 60-second deadlines before any terminal output. Assembly was skipped. This run does not qualify the source. Windows reached the permitted VC++ DLL gate and remains omitted.
