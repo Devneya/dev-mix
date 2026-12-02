@@ -458,3 +458,16 @@ test('Esc backs out of a slow effort read and discards its late preview', async 
   await app.key(esc);
   assert.equal((await app.waitFor(value => !value.scene)).screen, 'Conversation');
 });
+
+
+test('Esc stays locked until a reviewer Settings save finishes', async t => {
+  const app = await startUi(t); await app.command('/mix');
+  await app.request({ action: 'hold-settings' });
+  await app.key(enter);
+  await app.waitFor(value => value.heldActions.settings.applied === true);
+  const held = await app.key(esc);
+  assert.equal(held.scene, 'devneya-mix'); assert.match(held.screen, /Saving…/);
+  await app.request({ action: 'release-action', method: 'settings' });
+  await app.waitFor(value => value.screen.includes('Reviewer off.'));
+  await app.key(esc); await app.waitFor(value => !value.scene);
+});

@@ -165,6 +165,17 @@ try {
           case 'mark-error': ctx.emit('agent/error', { agent: handle.agent, error: new Error('Fixture agent failure') }); await setTimeout(30); value = snapshot(); break;
           case 'hold-preview': heldPreviews.set(JSON.stringify(message.route), Promise.withResolvers()); value = snapshot(); break;
           case 'release-preview': heldPreviews.get(JSON.stringify(message.route))?.resolve(); await setTimeout(30); value = snapshot(); break;
+          case 'hold-settings': {
+            const original = ctx.settings.mutate.bind(ctx.settings);
+            const held = { gate: Promise.withResolvers(), called: false, applied: false };
+            heldActions.set('settings', held);
+            ctx.settings.mutate = async (...args) => {
+              held.called = true;
+              const result = await original(...args);
+              held.applied = true; await held.gate.promise; return result;
+            };
+            value = snapshot(); break;
+          }
           case 'hold-action': {
             const original = channel[message.method];
             const held = { gate: Promise.withResolvers(), called: false, applied: false };

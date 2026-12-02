@@ -671,12 +671,14 @@ for (const cycle of [1, 2]) test(`withdrawn steer retries Final cycle ${cycle} w
   agent.steer(human('withdrawn requirement'));
   agent.inbox.nextStep.length = 0;
   agent.session.append('agent/inbox/spliced', { target: 'next-step', start: 0, deleteCount: 1, inserted: [] });
+  toolResult(agent, 'evidence after withdrawn steer');
   await tick();
   assert.equal(stale.options.signal.aborted, true);
   assert.equal(released, false);
   assert.equal(calls.length, cycle + 1);
   assert.equal(state().cycle, cycle);
   assert.match(JSON.stringify(calls.at(-1).options.messages), new RegExp(`CYCLE: ${cycle}`));
+  assert.ok(calls.every(call => /REVIEW_STAGE: final/.test(JSON.stringify(call.options.messages.at(-1)))));
   calls.at(-1).done.resolve({ text: 'VERDICT: OK' }); await gate;
   assert.equal(state().lastFinal.outcome, 'no_issue');
   assert.equal(state().cycle, cycle);

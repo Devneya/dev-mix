@@ -53,7 +53,7 @@ export function createReviewer(ctx, readConfig) {
     const events = r.agent.session.snapshotEvents?.() ?? r.agent.session.events ?? [];
     for (const event of events) {
       if (event.type === 'turn/start') resetTurn(r, event.data.turn, event.seq);
-      else if (event.type === 'turn/end') r.closed = true;
+      else if (event.type === 'turn/end') { r.closed = true; r.phase = 'settled'; }
       if (r.closed) continue;
       const messages = event.type === 'user/message' ? [event.data]
         : event.type === 'agent/inbox/spliced' && event.data.target === 'next-step' ? event.data.inserted : [];
@@ -61,10 +61,10 @@ export function createReviewer(ctx, readConfig) {
         if (isHuman(message)) r.lastHumanSeq = event.seq;
         if (!isReviewerMessage(message)) continue;
         const body = message.content.filter(block => block.type === 'text').map(block => block.text).join('\n');
-        if (body.includes('Final review · cycle 1 of 2:\n')) {
+        if (body.startsWith('Team message from Reviewer:\nFinal review · cycle 1 of 2:\n')) {
           r.cycle = Math.max(r.cycle, 1); r.finalStage = true; r.phase = 'awaiting-correction';
         }
-        if (body.includes('Unresolved reviewer disagreement · final cycle 2 of 2:\n')) {
+        if (body.startsWith('Team message from Reviewer:\nUnresolved reviewer disagreement · final cycle 2 of 2:\n')) {
           r.cycle = 2; r.finalStage = true; r.finalDone = true; r.phase = 'settled';
         }
       }
@@ -110,7 +110,8 @@ export function createReviewer(ctx, readConfig) {
     r.lastHumanSeq = seq;
     abortReviews(r, 'human_steer');
     r.finalDone = false;
-    r.finalStage = false;
+    // The held Final gate decides whether pending input actually remains.
+    if (!r.final && !r.finalTask) r.finalStage = false;
   }
   function abortReviews(r, reason) {
     r.pending = false;
