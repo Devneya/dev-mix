@@ -74,6 +74,35 @@ class FrozenTreeTests(unittest.TestCase):
             self.assertTrue(all(stream.closed for stream in streams))
             self.assertEqual(fetch(row, cache).read_bytes(), path.read_bytes())
 
+    def test_transient_download_retries_use_fresh_temporary_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path, row, cache = self.archive(Path(tmp), {'package.json': '{}'})
+            archive_path(row, cache).unlink()
+            with mock.patch('frozen_tree.urllib.request.urlopen', side_effect=[TimeoutError('read timed out'), io.BytesIO(path.read_bytes())]) as download, \
+                 mock.patch('frozen_tree.time.sleep') as sleep:
+                self.assertEqual(fetch(row, cache).read_bytes(), path.read_bytes())
+            self.assertEqual(download.call_count, 2)
+            sleep.assert_called_once_with(2)
+            self.assertEqual(list(cache.glob('archive-*')), [])
+
+    def test_download_retry_is_bounded_and_integrity_failure_is_fatal(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            _, row, cache = self.archive(Path(tmp), {'package.json': '{}'})
+            archive_path(row, cache).unlink()
+            with mock.patch('frozen_tree.urllib.request.urlopen', side_effect=TimeoutError('read timed out')) as download, \
+                 mock.patch('frozen_tree.time.sleep') as sleep:
+                with self.assertRaisesRegex(RuntimeError, 'after three attempts'):
+                    fetch(row, cache)
+            self.assertEqual(download.call_count, 3)
+            self.assertEqual(sleep.call_count, 2)
+            with mock.patch('frozen_tree.urllib.request.urlopen', return_value=io.BytesIO(b'tampered')) as download, \
+                 mock.patch('frozen_tree.time.sleep') as sleep:
+                with self.assertRaisesRegex(ValueError, 'integrity mismatch'):
+                    fetch(row, cache)
+            download.assert_called_once()
+            sleep.assert_not_called()
+            self.assertEqual(list(cache.iterdir()), [])
+
     def test_rejects_archive_traversal_and_escaping_link(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

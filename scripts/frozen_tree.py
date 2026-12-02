@@ -9,6 +9,7 @@ import argparse
 import base64
 import concurrent.futures
 import hashlib
+import http.client
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -16,6 +17,8 @@ import shutil
 import subprocess
 import tarfile
 import tempfile
+import time
+import urllib.error
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -86,7 +89,9 @@ def fetch(row, cache):
     path.parent.mkdir(parents=True, exist_ok=True)
     if not row['resolved'].startswith('https://registry.npmjs.org/'):
         raise ValueError('Only official npm registry archives are allowed')
-    if not path.exists():
+    for attempt in range(3):
+        if path.exists():
+            break
         fd, temporary = tempfile.mkstemp(prefix='archive-', dir=path.parent)
         try:
             with os.fdopen(fd, 'wb') as dest, urllib.request.urlopen(row['resolved'], timeout=180) as source:
@@ -96,6 +101,13 @@ def fetch(row, cache):
             if actual != row['integrity'][7:]:
                 raise ValueError('Downloaded npm archive integrity mismatch: ' + row['path'])
             os.replace(temporary, path)
+            break
+        except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.IncompleteRead) as error:
+            if isinstance(error, urllib.error.HTTPError) and error.code != 429 and error.code < 500:
+                raise
+            if attempt == 2:
+                raise RuntimeError('npm archive download failed after three attempts: ' + row['path']) from error
+            time.sleep(2 ** (attempt + 1))
         finally:
             if os.path.exists(temporary):
                 os.unlink(temporary)

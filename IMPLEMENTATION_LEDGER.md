@@ -7,6 +7,12 @@
 - Both installer assembly and maintainer lock generation now prefetch each distinct content hash once. Temporary integrity-read streams close explicitly before publication. No dependency pins, published upstream bytes, forks or patches change. The regression checks shared placements download once and all integrity-read handles close before replacement; pinned Python 3.14.4 runs **48/48 tests**, and release-input validation passes.
 - Raw logs, API snapshots, Windows report and local verification receipts are private outside this checkout. No v0.2.0 tag has been created; a new exact-source four-target CI and nonpublishing assembly are required after this correction.
 
+## v0.2.0 Step 4 — bounded registry retries, 2026-12-02
+
+- The same initial run's required macOS Intel job `143613794880` failed in frozen archive prefetch with `TimeoutError: The read operation timed out`, before native build/acceptance. This is a registry transport failure, not a dependency compatibility failure.
+- Frozen archive downloads now retry transient transport errors, HTTP 429 and server errors at most three times with 2/4-second backoff. Each attempt uses a new temporary file and exact committed SHA-512 SRI; integrity failures and other HTTP client errors remain fatal. No upstream files or dependency selections change.
+- Pinned Python 3.14.4: **50/50 tests pass**, including recovery, bounded exhaustion, temporary-file cleanup and nonretryable integrity failure; release-input validation and diff checks pass. The original run is retained for remaining native diagnostics before pushing these corrections. No release tag exists.
+
 ## v0.2.0 Step 3 — local preparation, 2026-12-02
 
 The zero-patch migration and local Step 3 qualification are complete. Required GitHub Actions native qualification and nonpublishing assembly are still pending; no v0.2.0 tag has been created or pushed.
