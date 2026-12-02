@@ -294,11 +294,11 @@ try{
   }
  });
  await record('ptc-workers',async()=>{
-  await quit();await open([],{DSH_TUI_PRESET:'ptc'});
+  await quit();writeFileSync(join(tui,'agent-preset.json'),'{"preset":"ptc"}');await open();
   try{
    const requests=await turn('DEVNEYA_ACCEPT_PTC',r=>toolResponse(r,'run_code',{code:"console.log('DEVNEYA_PTC_OK '+process.execPath);",description:'Verify real PTC worker and bundled Node'}));
    const text=resultText(requests);assert(text.includes('DEVNEYA_PTC_OK'));assert(text.includes(join(doctor.runtimeRoot,'bin',process.platform==='win32'?'node.exe':'node')));
-  }finally{await quit();writeFileSync(join(tui,'agent-preset.json'),'{"preset":"standard"}');await open([],{DSH_TUI_PRESET:'standard'});}
+  }finally{await quit();writeFileSync(join(tui,'agent-preset.json'),'{"preset":"standard"}');await open();}
  });
  await record('subagents',async()=>{
   const index=provider.requests.length;
