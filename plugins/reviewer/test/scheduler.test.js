@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createReviewer } from '../src/scheduler.js';
 import { reviewerRelay } from '../src/delivery.js';
-import { fakeContext, startUser, toolResult, candidate, findings, tick } from './helpers.js';
+import { fakeContext, startUser, toolResult, candidate, findings, tick, human, text } from './helpers.js';
 
 function fixture(t) {
   const ctx = fakeContext();
@@ -314,4 +314,315 @@ test('plugin disposal removes listeners and aborts all owned reviews', async t =
   toolResult(agent, 'after disposal');
   await tick();
   assert.equal(calls.length, 1);
+});
+
+test('human next-step inbox insertion aborts live review before it is committed as a user message', async t => {
+  const { agent, calls, state } = fixture(t);
+  startUser(agent);
+  toolResult(agent);
+  await tick();
+  agent.steer(human('Use the updated requirement.'));
+  assert.equal(calls[0].options.signal.aborted, true);
+  calls[0].done.resolve({ text: findings });
+  await tick();
+  assert.equal(agent.steered.length, 1); // only the human input
+  assert.equal(state().lastLive.disposition, 'dropped');
+});
+
+for (const cycle of [1, 2]) test(`human next-step invalidates final cycle ${cycle} without spending it or delivering stale advice`, async t => {
+  const { agent, calls, stop, state } = fixture(t);
+  startUser(agent);
+  if (cycle === 2) {
+    const first = stop(); await tick();
+    calls[0].done.resolve({ text: findings }); await first;
+    agent.session.append('user/message', agent.inbox.nextStep.shift(), { surfaceOp: 'append' });
+    candidate(agent, 'Correction');
+  }
+  const gate = stop(); await tick();
+  const stale = calls.at(-1);
+  agent.steer(human('New requirement while final review is running'));
+  assert.equal(stale.options.signal.aborted, true);
+  stale.done.resolve({ text: findings });
+  await gate;
+  assert.equal(state().cycle, cycle - 1);
+  assert.equal(state().lastFinal.reason, 'superseded');
+  assert.notEqual(state().lastDelivery, 'unresolved');
+  const count = calls.length;
+  await stop(); // queued human input must run before another final gate
+  assert.equal(calls.length, count);
+  agent.session.append('user/message', agent.inbox.nextStep.shift(), { surfaceOp: 'append' });
+  candidate(agent, 'Updated candidate after human steer');
+  const fresh = stop(); await tick();
+  assert.match(calls.at(-1).options.messages.at(-1).content[0].text, new RegExp(`CYCLE: ${cycle}`));
+  calls.at(-1).done.resolve({ text: 'VERDICT: OK' }); await fresh;
+  assert.equal(state().cycle, cycle);
+  assert.equal(state().lastFinal.outcome, 'no_issue');
+  assert.equal(agent.session.events.filter(event => event.type === 'user/message' && /Unresolved/.test(JSON.stringify(event.data))).length, 0);
+});
+
+test('human steer queued just before delivery wins over an already resolved final result', async t => {
+  const { agent, calls, stop, state } = fixture(t);
+  startUser(agent);
+  const gate = stop(); await tick();
+  calls[0].done.resolve({ text: findings });
+  agent.steer(human('Steer before the promise continuation delivers'));
+  await gate;
+  assert.equal(state().cycle, 0);
+  assert.equal(agent.steered.length, 1);
+});
+
+test('next-turn follow-up does not invalidate this turn final review', async t => {
+  const { agent, calls, stop, state } = fixture(t);
+  startUser(agent);
+  const gate = stop(); await tick();
+  const message = human('Following turn');
+  agent.inbox.nextTurn.push(message);
+  agent.session.append('agent/inbox/spliced', { target: 'next-turn', start: 0, inserted: [message] });
+  assert.equal(calls[0].options.signal.aborted, false);
+  calls[0].done.resolve({ text: findings }); await gate;
+  assert.equal(state().cycle, 1);
+  assert.equal(state().lastDelivery, 'correction');
+});
+
+test('root turn/start enables review for non-user origins and keeps the counter across correction steps', async t => {
+  const { agent, calls, stop, state } = fixture(t);
+  agent.session.append('turn/start', { turn: 1 });
+  agent.session.append('user/message', { ...human('Goal round'), source: { kind: 'plugin', plugin: 'goal-round-driver' } }, { surfaceOp: 'append' });
+  const first = stop(); await tick(); calls[0].done.resolve({ text: findings }); await first;
+  agent.inbox.nextStep.length = 0;
+  candidate(agent, 'Goal correction');
+  const second = stop(); await tick(); calls[1].done.resolve({ text: 'VERDICT: OK' }); await second;
+  assert.equal(state().cycle, 2);
+  assert.equal(calls.length, 2);
+});
+
+test('subagent session.header excludes both existing and newly created children from every scheduler hook', async t => {
+  const ctx = fakeContext();
+  const existing = ctx.agent('existing-child', { origin: 'subagent' });
+  const reviewer = createReviewer(ctx, () => ({ enabled: true }));
+  t.after(() => reviewer.dispose());
+  const created = ctx.agent('created-child', { origin: 'subagent' });
+  for (const agent of [existing, created]) {
+    startUser(agent); toolResult(agent);
+    await ctx.serial('agent/pre-step', { agent, signal: new AbortController().signal }, () => {});
+    await ctx.serial('agent/turn-stopping', { agent, turn: 1, signal: new AbortController().signal });
+    assert.equal(reviewer.getSessionState(agent.id), undefined);
+  }
+  await tick();
+  assert.equal(ctx.llm.calls.length, 0);
+});
+
+for (const kind of ['live', 'final']) test(`volatile ${kind === 'live' ? 'final' : 'live'} path does not abort active ${kind} review`, async t => {
+  const { ctx, agent, calls, stop } = fixture(t);
+  startUser(agent);
+  let gate;
+  if (kind === 'live') toolResult(agent);
+  else gate = stop();
+  await tick();
+  ctx.emit('loader/volatile-update', [[kind === 'live' ? 'final' : 'live']]);
+  assert.equal(calls[0].options.signal.aborted, false);
+  calls[0].done.resolve({ text: 'VERDICT: OK' });
+  await gate; await tick();
+  assert.equal(calls.length, 1);
+});
+
+for (const cycle of [1, 2]) test(`Final route edits rerun inside final cycle ${cycle} without releasing completion`, async t => {
+  const { ctx, config, agent, calls, stop, state } = fixture(t);
+  startUser(agent);
+  if (cycle === 2) {
+    const first = stop(); await tick(); calls[0].done.resolve({ text: findings }); await first;
+    agent.inbox.nextStep.length = 0;
+  }
+  let released = false;
+  const gate = stop().then(() => { released = true; }); await tick();
+  const stale = calls.at(-1);
+  config.final = { provider: 'new-final', model: 'new-model' };
+  ctx.emit('loader/volatile-update', [['final']]);
+  assert.equal(stale.options.signal.aborted, true);
+  await tick();
+  assert.equal(released, false);
+  assert.equal(calls.at(-1).options.provider, 'new-final');
+  assert.equal(state().cycle, cycle);
+  calls.at(-1).done.resolve({ text: 'VERDICT: OK' }); await gate;
+  stale.done.resolve({ text: findings }); await tick();
+  assert.equal(state().lastFinal.outcome, 'no_issue');
+});
+
+test('volatile updates from another entry do not invalidate this plugin', async t => {
+  const { ctx, agent, calls } = fixture(t);
+  ctx.fiber = {};
+  const on = ctx.on;
+  // The fake emitter has no scopes; exercise Cordis receiver ownership directly.
+  let handler;
+  ctx.on = (name, fn) => { if (name === 'loader/volatile-update') handler = fn; return on(name, fn); };
+  const isolated = createReviewer(ctx, () => ({ enabled: true }));
+  t.after(() => isolated.dispose());
+  startUser(agent); toolResult(agent); await tick();
+  handler.call({ fiber: {} }, [['final'], ['live']]);
+  assert.ok(calls.every(call => !call.options.signal.aborted));
+  for (const call of calls) call.done.resolve({ text: 'VERDICT: OK' });
+  await tick();
+});
+
+test('parallel assistant tool batch waits across event-loop turns for ALL results, including an empty last result', async t => {
+  const { agent, calls } = fixture(t);
+  startUser(agent);
+  agent.session.append('assistant/message', { message: { role: 'assistant', content: ['a', 'b', 'c'].map(id => ({ type: 'tool-call', id, name: 'read', arguments: '{}' })) } }, { surfaceOp: 'append' });
+  for (const id of ['a', 'b', 'c']) agent.session.append('tool/call', { callId: id });
+  for (const [id, value] of [['b', 'evidence b'], ['a', 'evidence a'], ['c', '']]) {
+    agent.session.append('tool/result', { message: { role: 'tool', source: { callId: id }, toolCallId: id, content: [text(value)] } }, { surfaceOp: 'append' });
+    await tick();
+    assert.equal(calls.length, id === 'c' ? 1 : 0);
+  }
+  assert.match(JSON.stringify(calls[0].options.messages), /evidence a/);
+  assert.equal(calls[0].options.messages.filter(message => message.role === 'tool').length, 3);
+  calls[0].done.resolve({ text: 'VERDICT: OK' }); await tick();
+});
+
+test('tool/call independently tracks pending IDs when the assistant event is unavailable', async t => {
+  const { agent, calls } = fixture(t);
+  startUser(agent);
+  for (const callId of ['a', 'b']) agent.session.append('tool/call', { callId });
+  for (const callId of ['a', 'b']) {
+    agent.session.append('tool/result', { message: { role: 'tool', source: { callId }, content: [text('result')] } }, { surfaceOp: 'append' });
+    await tick();
+    assert.equal(calls.length, callId === 'b' ? 1 : 0);
+  }
+  calls[0].done.resolve({ text: 'VERDICT: OK' }); await tick();
+});
+
+test('turn reset clears live status and increments sequence fences without scanning session snapshots', async t => {
+  const { agent, calls, state } = fixture(t);
+  agent.session.snapshotEvents = () => { throw new Error('Quadratic snapshot scan'); };
+  startUser(agent); toolResult(agent); await tick();
+  calls[0].done.resolve({ text: 'malformed' }); await tick();
+  assert.equal(state().lastLive.outcome, 'incomplete');
+  const lastHumanSeq = state().lastHumanSeq;
+  agent.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } });
+  startUser(agent, 2);
+  assert.equal(state().lastLive, null);
+  assert.ok(state().turnStartSeq > lastHumanSeq);
+  assert.equal(state().lastHumanSeq, agent.session.events.at(-1).seq);
+});
+
+test('a new turn owns its Final gate before the aborted previous gate settles', async t => {
+  const { ctx, agent, calls, stop, state } = fixture(t);
+  startUser(agent);
+  const previous = stop();
+  await tick();
+  const oldCall = calls[0];
+  agent.session.append('turn/end', { turn: 1, reason: { kind: 'aborted' } });
+  startUser(agent, 2);
+  const signal = new AbortController().signal;
+  const stopNewTurn = () => ctx.serial('agent/turn-stopping', { agent, turn: 2, signal });
+  const next = stopNewTurn();
+  await previous;
+  await tick();
+  assert.equal(oldCall.options.signal.aborted, true);
+  assert.equal(calls.length, 2);
+  assert.equal(state().turn, 2);
+  assert.equal(state().phase, 'final');
+  assert.equal(state().lastFinal, null);
+  const duplicate = stopNewTurn();
+  await tick();
+  assert.equal(calls.length, 2); // the old task's cleanup must not erase the new owner
+  oldCall.done.resolve({ text: findings });
+  calls[1].done.resolve({ text: 'VERDICT: OK' });
+  await Promise.all([next, duplicate]);
+  assert.equal(state().cycle, 1);
+  assert.equal(state().lastFinal.outcome, 'no_issue');
+  assert.equal(agent.steered.length, 0);
+});
+
+test('an aborted previous-turn Live result cannot repopulate the new turn status', async t => {
+  const { agent, calls, state } = fixture(t);
+  startUser(agent);
+  toolResult(agent);
+  await tick();
+  agent.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } });
+  startUser(agent, 2);
+  calls[0].done.resolve({ text: findings });
+  await tick();
+  assert.equal(state().lastLive, null);
+  assert.equal(state().lastFinal, null);
+  assert.equal(state().lastDelivery, null);
+  assert.equal(state().phase, 'idle');
+  assert.equal(state().liveInFlight, false);
+  assert.equal(agent.steered.length, 0);
+  toolResult(agent, 'New turn evidence');
+  await tick();
+  assert.equal(calls.length, 2);
+  calls[1].done.resolve({ text: 'VERDICT: OK' });
+  await tick();
+  assert.equal(state().lastLive.outcome, 'no_issue');
+});
+
+test('historical surface replacements neither trigger Live nor create pending tool calls', async t => {
+  const { agent, calls } = fixture(t);
+  startUser(agent);
+  const replacement = { surfaceOp: { op: 'replace', startSeq: 0, endSeq: 0 } };
+  agent.session.append('assistant/message', { message: { role: 'assistant', content: [
+    { type: 'tool-call', id: 'historical', name: 'read', arguments: '{}' },
+  ] } }, replacement);
+  agent.session.append('tool/result', { message: { role: 'tool', source: { callId: 'historical' }, content: [text('Pruned historical evidence')] } }, replacement);
+  await tick();
+  assert.equal(calls.length, 0);
+  toolResult(agent, 'Fresh evidence');
+  await tick();
+  assert.equal(calls.length, 1);
+  calls[0].done.resolve({ text: 'VERDICT: OK' });
+  await tick();
+});
+
+test('a replacement cannot settle a pending tool batch or supply its only Live evidence', async t => {
+  const { agent, calls } = fixture(t);
+  startUser(agent);
+  agent.session.append('tool/call', { callId: 'a' });
+  const message = { role: 'tool', source: { callId: 'a' }, content: [text('Historical evidence')] };
+  agent.session.append('tool/result', { message }, { surfaceOp: { op: 'replace', startSeq: 0, endSeq: 0 } });
+  await tick();
+  assert.equal(calls.length, 0);
+  agent.session.append('tool/result', { message: { ...message, content: [] } }, { surfaceOp: 'append' });
+  await tick();
+  assert.equal(calls.length, 0);
+});
+
+test('human steering during a Final route retry invalidates that same cycle', async t => {
+  const { ctx, config, agent, calls, stop, state } = fixture(t);
+  startUser(agent);
+  const gate = stop();
+  await tick();
+  config.final = { provider: 'new-final', model: 'new-model' };
+  ctx.emit('loader/volatile-update', [['final', 'model']]);
+  await tick();
+  assert.equal(calls.length, 2);
+  agent.steer(human('Use the changed requirement'));
+  await gate;
+  assert.equal(calls[1].options.signal.aborted, true);
+  assert.equal(state().cycle, 0);
+  assert.equal(state().lastFinal.reason, 'superseded');
+  for (const call of calls) call.done.resolve({ text: findings });
+  await tick();
+  assert.equal(agent.steered.length, 1);
+  assert.equal(state().lastDelivery, null);
+});
+
+test('disabling during a Final retry releases its gate without another provider request', async t => {
+  const { ctx, config, agent, calls, stop, state } = fixture(t);
+  startUser(agent);
+  const gate = stop();
+  await tick();
+  ctx.emit('loader/volatile-update', [['final']]);
+  await tick();
+  assert.equal(calls.length, 2);
+  config.enabled = false;
+  ctx.emit('loader/volatile-update', [['enabled']]);
+  await gate;
+  assert.ok(calls.every(call => call.options.signal.aborted));
+  assert.equal(state().lastFinal.outcome, 'disabled');
+  assert.equal(state().cycle, 1);
+  assert.equal(calls.length, 2);
+  for (const call of calls) call.done.resolve({ text: findings });
+  await tick();
+  assert.equal(agent.steered.length, 0);
 });

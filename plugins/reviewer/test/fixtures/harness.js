@@ -47,6 +47,11 @@ export async function runCase(t, mode, options = {}) {
   let maxActiveLive = 0;
   let delayedMain;
   let delayedLive;
+  let heldFinal;
+  let steeredFinal = false;
+  let changedConfig = false;
+  let completedTools = 0;
+  let partialBatchLiveCalls;
   let aborts = 0;
   let failed;
   const server = http.createServer(async (req, res) => {
@@ -59,6 +64,15 @@ export async function runCase(t, mode, options = {}) {
       const record = { index: records.length, kind, cycle: marker?.[2] ? Number(marker[2]) : null,
         provider: req.headers['x-reviewer-fixture-route'], body, res };
       records.push(record);
+      // Strict providers require a result for every assistant tool call before
+      // accepting the next request, even when several tools execute in parallel.
+      const pendingTools = new Set();
+      for (const message of body.messages) {
+        for (const call of message.tool_calls ?? []) pendingTools.add(call.id);
+        if (message.role === 'tool') pendingTools.delete(message.tool_call_id);
+      }
+      record.invalidBatch = pendingTools.size > 0;
+      if (kind !== 'main' && record.invalidBatch) { respond(record, { error: true }); return; }
       if (kind === 'live') {
         liveCalls++;
         activeLive++;
@@ -70,6 +84,10 @@ export async function runCase(t, mode, options = {}) {
         if (mode === 'coalesce' && liveCalls === 1) {
           delayedLive = record;
           child.send({ type: 'release-tool' });
+        } else if (mode === 'edit-final-live' && !changedConfig) {
+          delayedLive = record;
+          changedConfig = true;
+          child.send({ type: 'settings', values: { final: { provider: 'fixture-final', model: 'review-final' } } });
         } else if (mode === 'coalesce' && liveCalls === 2) respond(record, { text: finding });
         else if (mode === 'live' && liveCalls === 1) respond(record, { text: finding });
         else if (['cancel-live', 'final-cancels-live', 'dispose-live'].includes(mode)) {
@@ -80,7 +98,22 @@ export async function runCase(t, mode, options = {}) {
         } else respond(record, { text: 'VERDICT: OK' });
       } else if (kind === 'final') {
         finalCalls++;
-        if (mode === 'empty') respond(record);
+        const steerCycle = mode === 'steer-final-1' ? 1 : mode === 'steer-final-2' ? 2 : undefined;
+        if (steerCycle === record.cycle && !steeredFinal) {
+          steeredFinal = true;
+          res.writeHead(200, { 'content-type': 'text/event-stream' }); res.flushHeaders();
+          res.on('close', () => { if (!res.writableEnded) aborts++; });
+          child.send({ type: 'human-steer' });
+        } else if (['edit-live-final', 'edit-final-final', 'next-turn-final'].includes(mode) && !changedConfig) {
+          changedConfig = true;
+          heldFinal = record;
+          if (mode === 'next-turn-final') child.send({ type: 'human-followup' });
+          else child.send({ type: 'settings', values: mode === 'edit-live-final'
+            ? { live: { provider: 'fixture-live', model: 'review-live' } }
+            : { final: { provider: 'fixture-final', model: 'review-final' } } });
+        } else if (mode === 'steer-final-2') respond(record, { text: record.cycle === 1 ? finding : `${finding}\nVALID_AFTER_HUMAN` });
+        else if (mode === 'quoted-verdict') respond(record, { text: `${finding}\nThe example quotes "VERDICT: OK".\n\`\`\`text\nVERDICT: OK\n\`\`\`` });
+        else if (mode === 'empty') respond(record);
         else if (mode === 'exhaustion') respond(record, { thinking: 'Thinking without an answer', finish: 'length' });
         else if (mode === 'error') respond(record, { error: true });
         else if (mode === 'malformed') respond(record, { text: 'Looks good, probably.' });
@@ -95,10 +128,11 @@ export async function runCase(t, mode, options = {}) {
         else respond(record, { text: 'VERDICT: OK' });
       } else {
         mainCalls++;
-        if (mainCalls === 1) respond(record, { tools: mode === 'coalesce'
+        if (mainCalls === 1) respond(record, { tools: mode === 'parallel'
           ? [{ label: 'shared' }, { label: 'newer', gate: true }]
           : [{ label: 'shared' }] });
-        else if (mainCalls === 2 && ['live', 'coalesce'].includes(mode)) {
+        else if (mainCalls === 2 && mode === 'coalesce') respond(record, { tools: [{ label: 'newer', gate: true }] });
+        else if ((mainCalls === 2 && ['live', 'edit-final-live'].includes(mode)) || (mainCalls === 3 && mode === 'coalesce')) {
           delayedMain = record;
           releaseMainIfReady();
         } else if (mainCalls === 2 && ['cancel-live', 'final-cancels-live', 'dispose-live'].includes(mode)) {
@@ -161,6 +195,19 @@ export async function runCase(t, mode, options = {}) {
     child.on('message', message => {
       if (message.type === 'result') result = message.result;
       if (message.type === 'failure') failure = message.error;
+      if (message.type === 'input-queued' && heldFinal) {
+        respond(heldFinal, { text: 'VERDICT: OK' }); heldFinal = null;
+      }
+      if (message.type === 'settings-updated') {
+        if (heldFinal && mode === 'edit-live-final') { respond(heldFinal, { text: 'VERDICT: OK' }); heldFinal = null; }
+        if (delayedLive && mode === 'edit-final-live') { respond(delayedLive, { text: finding }); delayedLive = null; }
+      }
+      if (message.type === 'event' && message.eventType === 'tool/result' && mode === 'parallel') {
+        if (++completedTools === 1) {
+          partialBatchLiveCalls = liveCalls;
+          child.send({ type: 'release-tool' });
+        }
+      }
       if (message.type === 'state') {
         states.push(message.state);
         if (delayedLive && message.state?.pending) {
@@ -184,7 +231,7 @@ export async function runCase(t, mode, options = {}) {
   const live = await runWorker('live');
   return {
     live, root, states, records,
-    stats: () => ({ mainCalls, liveCalls, finalCalls, maxActiveLive, aborts }),
+    stats: () => ({ mainCalls, liveCalls, finalCalls, maxActiveLive, aborts, partialBatchLiveCalls }),
     cold: () => runWorker('cold', live.sessionId),
   };
 }

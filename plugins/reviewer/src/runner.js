@@ -70,7 +70,8 @@ export async function runReview({ llm, agent, config, kind, cycle, signal }) {
       return result({ outcome: 'incomplete', reason: 'unexpected_tool_call' });
     }
     if (!finish || !['stop', 'max-tokens'].includes(finish.kind)) {
-      return result({ outcome: 'incomplete', reason: finish?.kind ?? 'missing_finish' });
+      return result({ outcome: 'incomplete', reason: finish?.kind ?? 'missing_finish',
+        ...finish?.kind === 'error' && finish.failure?.code ? { errorCode: String(finish.failure.code) } : {} });
     }
     const verdict = parseVerdict([...blocks].sort(([left], [right]) => left - right).map(([, text]) => text).join('\n'));
     if (finish.kind === 'max-tokens') {

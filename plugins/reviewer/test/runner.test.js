@@ -19,6 +19,27 @@ for (const [label, output, outcome] of [
   ['trailing approval commentary', 'VERDICT: OK\nBut maybe a bug.', 'incomplete'],
 ]) test(`parser: ${label}`, () => assert.equal(parseVerdict(output).outcome, outcome));
 
+for (const body of [
+  'The code quotes "VERDICT: OK" before checking the result.',
+  'The `VERDICT: OK` string is accepted too early.',
+  'VERDICT: OK is a quoted example in this sentence, not an approval.',
+  'Example:\n```js\nVERDICT: OK\n```\nThe implementation accepts an invalid answer.',
+  'Example:\n~~~~\nVERDICT: OK\n~~~\nVERDICT: FINDINGS\n~~~~\nThe parser must respect fence length.',
+  '> VERDICT: OK\nThe quoted prior approval was unsupported.',
+]) test(`parser accepts findings with quoted verdict evidence: ${JSON.stringify(body)}`, () => {
+  assert.deepEqual(parseVerdict(`VERDICT: FINDINGS\n${body}`), { outcome: 'findings', text: body });
+});
+
+for (const line of ['VERDICT: OK', '  VERDICT: FINDINGS  ']) test(`parser rejects a standalone conflicting verdict outside code: ${line}`, () => {
+  assert.equal(parseVerdict(`VERDICT: FINDINGS\nEvidence.\n\`\`\`\nVERDICT: OK\n\`\`\`\n${line}`).outcome, 'incomplete');
+});
+
+test('review prompt accurately qualifies adapter omission of developer messages without toolHistory', () => {
+  assert.match(reviewPrompt('live'), /adapter may omit developer-role messages/);
+  assert.match(reviewPrompt('final', 1), /no toolHistory/);
+  assert.doesNotMatch(reviewPrompt('live'), /exact shared conversation/);
+});
+
 function fixture(chunks = [{ type: 'text-delta', index: 0, text: 'VERDICT: OK' }, { type: 'finish', reason: { kind: 'stop' } }]) {
   const evidence = [human('Actual original task'),
     { role: 'assistant', content: [{ type: 'tool-call', id: 'call', name: 'read', arguments: '{"path":"x"}' }] },
@@ -68,6 +89,12 @@ for (const [label, chunks, reason] of [
   const result = await runReview(input);
   assert.equal(result.outcome, 'incomplete');
   assert.equal(result.reason, reason);
+});
+
+test('normalized provider failures retain their machine-readable code', async () => {
+  const { input } = fixture([{ type: 'finish', reason: { kind: 'error', failure: { code: 'INVALID_TOOL_BATCH' } } }]);
+  assert.deepEqual(await runReview(input), { outcome: 'incomplete', reason: 'error', errorCode: 'INVALID_TOOL_BATCH', notes: [],
+    route: { provider: 'p', model: 'm', reasoningEffort: 'max' } });
 });
 
 test('usable findings survive exhaustion with an explicit incomplete-coverage note', async () => {

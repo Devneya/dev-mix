@@ -158,7 +158,7 @@ test('cold V4 disk resume and actual TeamMessageBubble preserve every final rela
   assert.equal(cold.rendered.text, run.live.rendered.text);
 });
 
-test('real committed tool events coalesce, stale findings drop, and live advice does not self-trigger', async t => {
+test('real separate completed tool batches coalesce, stale findings drop, and live advice does not self-trigger', async t => {
   const run = await runCase(t, 'coalesce');
   assertHost(run.live);
   assert.equal(run.stats().liveCalls, 2);
@@ -174,6 +174,88 @@ test('real committed tool events coalesce, stale findings drop, and live advice 
   assert.equal(run.records.length, count);
   assert.deepEqual(cold.rows, run.live.rows);
   assert.equal(cold.rendered.text, run.live.rendered.text);
+});
+
+test('strict provider accepts live review only after every parallel tool result has settled', async t => {
+  const run = await runCase(t, 'parallel');
+  assertHost(run.live);
+  assert.equal(run.stats().partialBatchLiveCalls, 0);
+  assert.equal(run.stats().liveCalls, 1);
+  assert.ok(run.records.every(record => !record.invalidBatch));
+  const live = run.records.find(record => record.kind === 'live');
+  assert.equal(live.body.messages.filter(message => message.role === 'tool').length, 2);
+  assert.match(JSON.stringify(live.body.messages), /TOOL_EVIDENCE:newer:42/);
+});
+
+for (const cycle of [1, 2]) test(`real human next-step steer supersedes final cycle ${cycle} and reruns the same cycle after the main response`, async t => {
+  const run = await runCase(t, `steer-final-${cycle}`);
+  assertHost(run.live);
+  const finals = run.records.filter(record => record.kind === 'final');
+  assert.deepEqual(finals.map(record => record.cycle), cycle === 1 ? [1, 1] : [1, 2, 2]);
+  assert.match(JSON.stringify(finals.at(-1).body.messages), /HUMAN_STEER/);
+  assert.ok(run.stats().aborts >= 1);
+  if (cycle === 1) assert.equal(run.live.rows.length, 0);
+  else {
+    assert.equal(run.live.rows.length, 2);
+    assert.match(run.live.rows.at(-1).text, /VALID_AFTER_HUMAN/);
+  }
+});
+
+test('real next-turn follow-up waits for the following turn and does not invalidate current final review', async t => {
+  const run = await runCase(t, 'next-turn-final');
+  assertHost(run.live);
+  assert.equal(run.live.events.filter(event => event.type === 'turn/start').length, 2);
+  assert.deepEqual(run.records.filter(record => record.kind === 'final').map(record => record.cycle), [1, 1]);
+  assert.equal(run.live.rows.length, 0);
+});
+
+test('real root goal-origin turn is reviewed through both correction cycles', async t => {
+  const run = await runCase(t, 'unresolved', { goal: true });
+  assertHost(run.live);
+  assert.equal(run.stats().finalCalls, 2);
+  assert.equal(run.live.state.cycle, 2);
+  assert.equal(run.live.messages.find(message => message.source?.kind === 'goal').source.goalId, 'fixture-goal');
+});
+
+test('real subagent header excludes child inference from reviewer attachment and final gates', async t => {
+  const run = await runCase(t, 'approve', { origin: 'subagent' });
+  assertHost(run.live);
+  assert.equal(run.live.state, undefined);
+  assert.equal(run.stats().liveCalls, 0);
+  assert.equal(run.stats().finalCalls, 0);
+  assert.equal(run.stats().mainCalls, 2);
+});
+
+for (const mode of ['edit-live-final', 'edit-final-final', 'edit-final-live']) test(`real Settings path-scoped update: ${mode}`, async t => {
+  const run = await runCase(t, mode);
+  assertHost(run.live);
+  const finals = run.records.filter(record => record.kind === 'final');
+  assert.equal(run.live.state.lastFinal.outcome, 'no_issue');
+  if (mode === 'edit-final-final') {
+    assert.deepEqual(finals.map(record => record.cycle), [1, 1]);
+    assert.equal(finals.at(-1).provider, 'fixture-final');
+    assert.equal(finals.at(-1).body.model, 'review-final');
+  } else {
+    assert.equal(finals.length, 1);
+    assert.equal(run.stats().liveCalls, 1);
+    if (mode === 'edit-final-live') assert.equal(finals[0].provider, 'fixture-final');
+  }
+});
+
+test('real adapter preserves findings quoting standalone verdict examples inside fences and in prose', async t => {
+  const run = await runCase(t, 'quoted-verdict');
+  assertHost(run.live);
+  assert.equal(run.live.state.lastFinal.outcome, 'findings');
+  assert.equal(run.live.rows.length, 2);
+  assert.match(run.live.rows.at(-1).text, /VERDICT: OK/);
+});
+
+test('real normalized provider error preserves the adapter failure code in reviewer state', async t => {
+  const run = await runCase(t, 'error');
+  assertHost(run.live);
+  assert.equal(run.live.state.lastFinal.outcome, 'incomplete');
+  assert.equal(typeof run.live.state.lastFinal.errorCode, 'string');
+  assert.ok(run.live.state.lastFinal.errorCode.length > 0);
 });
 
 test('user cancellation during a live stream aborts it and produces no late relay', async t => {

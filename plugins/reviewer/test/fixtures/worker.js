@@ -34,6 +34,15 @@ try {
     if (message.type === 'release-tool') toolGate.resolve();
     if (message.type === 'cancel') agent?.cancel({ kind: 'user' });
     if (message.type === 'dispose-agent') void handle?.dispose();
+    if (message.type === 'human-steer' || message.type === 'human-followup') {
+      const input = { id: randomUUID(), role: 'user', content: [{ type: 'text', text: 'HUMAN_STEER: use my updated requirement before final delivery.' }], source: { kind: 'user' } };
+      if (message.type === 'human-steer') agent.steer(input);
+      else agent.followup(input);
+      send({ type: 'input-queued' });
+    }
+    if (message.type === 'settings') {
+      void ctx.settings.update('devneya-reviewer', message.values).then(() => send({ type: 'settings-updated' }), error => send({ type: 'failure', error: String(error) }));
+    }
   });
   ctx.tools.register(defineTool({
     name: 'review_fixture_read', description: 'Return fixed read-only integration evidence.',
@@ -61,7 +70,7 @@ try {
   ctx.on('agent/turn-stopping', ({ turn }) => { stopHooks.push(turn); });
   const route = { provider: 'fixture-working', model: 'review-main', reasoningEffort: 'max' };
   handle = phase === 'live'
-    ? await ctx.agents.create({ sessionId: `reviewer-test-${randomUUID()}`, meta: { cwd: root }, agentOptions: route })
+    ? await ctx.agents.create({ sessionId: `reviewer-test-${randomUUID()}`, meta: { cwd: root, ...options.origin ? { origin: options.origin } : {} }, agentOptions: route })
     : await ctx.agents.resume({ resumeSessionId: sessionId, agentOptions: route });
   agent = handle.agent;
   let state;
@@ -80,7 +89,8 @@ try {
   if (phase === 'live') {
     for (let turn = 0; turn < (options.turns ?? 1); turn++) {
       agent.followup({ id: randomUUID(), role: 'user',
-        content: [{ type: 'text', text: 'USER_TASK: read the actual evidence and give a supported answer.' }], source: { kind: 'user' } });
+        content: [{ type: 'text', text: 'USER_TASK: read the actual evidence and give a supported answer.' }],
+        source: options.goal ? { kind: 'goal', goalId: 'fixture-goal', revision: 1, round: 1 } : { kind: 'user' } });
       await agent.whenIdle();
     }
   }

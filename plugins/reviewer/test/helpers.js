@@ -41,13 +41,13 @@ export function fakeContext(llm = controlledLlm()) {
     async serial(name, ...args) {
       for (const fn of listeners.get(name) ?? []) await fn(...args);
     },
-    agent(id = 'session-1') {
+    agent(id = 'session-1', header = {}) {
       let publishing = false;
       const messages = [];
       const events = [];
       const inbox = { nextStep: [], nextTurn: [] };
       const session = {
-        id, seq: 0, messages, events,
+        id, header: { id, ...header }, seq: 0, messages, events,
         deriveMessages: () => [...messages],
         append: (type, data, intent) => {
           if (publishing) throw new Error('Reentrant Session.append');
@@ -67,7 +67,7 @@ export function fakeContext(llm = controlledLlm()) {
           if (publishing) throw new Error('Reentrant steering');
           agent.steered.push(message);
           inbox.nextStep.push(message);
-          session.append('inbox/splice', { message });
+          session.append('agent/inbox/spliced', { target: 'next-step', start: inbox.nextStep.length - 1, inserted: [message] });
         },
       };
       agents.push(agent);

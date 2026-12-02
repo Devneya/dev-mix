@@ -21,11 +21,12 @@ export function createReviewer(ctx, readConfig) {
       cycle: r.cycle, pending: r.pending, liveInFlight: r.live !== null,
       snapshotSeq: r.snapshotSeq, lastLive: r.lastLive, lastFinal: r.lastFinal,
       lastDelivery: r.lastDelivery, droppedLive: r.droppedLive,
+      lastHumanSeq: r.lastHumanSeq, turnStartSeq: r.turnStartSeq,
     });
   }
 
   function attach(agent) {
-    if (disposed) return undefined;
+    if (disposed || agent.session.header?.origin === 'subagent') return undefined;
     const id = String(agent.session.id);
     const current = sessions.get(id);
     if (current?.agent === agent) return current;
@@ -36,6 +37,7 @@ export function createReviewer(ctx, readConfig) {
       pending: false, scheduled: false, finalStage: false, finalDone: false,
       live: null, final: null, finalTask: null, unbindTurn: null, turnSignal: null,
       lastLive: null, lastFinal: null, lastDelivery: null, droppedLive: 0,
+      lastHumanSeq: -1, turnStartSeq: -1, toolCalls: new Set(), finalRevision: 0,
     };
     sessions.set(id, r);
     publish(r);
@@ -43,6 +45,34 @@ export function createReviewer(ctx, readConfig) {
   }
 
   const current = r => !disposed && sessions.get(String(r.agent.session.id)) === r;
+  const hasSteer = r => r.agent.inbox.nextStep.some(message => !isReviewerMessage(message));
+
+  function resetTurn(r, turn, seq) {
+    abortReviews(r, 'new_turn');
+    r.epoch++;
+    r.finalTask = null;
+    r.turn = turn;
+    r.turnStartSeq = seq;
+    r.workSeq = seq;
+    r.cycle = 0;
+    r.finalStage = false;
+    r.finalDone = false;
+    r.closed = false;
+    r.phase = 'idle';
+    r.snapshotSeq = null;
+    r.lastLive = null;
+    r.lastFinal = null;
+    r.lastDelivery = null;
+    r.toolCalls.clear();
+  }
+
+  function supersede(r, seq) {
+    r.workSeq = seq;
+    r.lastHumanSeq = seq;
+    abortReviews(r, 'human_steer');
+    r.finalDone = false;
+    r.finalStage = false;
+  }
   function abortReviews(r, reason) {
     r.pending = false;
     r.live?.abort(reason);
@@ -80,13 +110,13 @@ export function createReviewer(ctx, readConfig) {
   }
 
   function scheduleLive(r) {
-    if (r.scheduled || r.live || !r.pending || r.finalStage || r.closed || !current(r)) return;
+    if (r.scheduled || r.live || !r.pending || r.toolCalls.size || hasSteer(r) || r.finalStage || r.closed || !current(r)) return;
     r.scheduled = true;
     // Session.append publishes synchronously and forbids reentrant writes.
     // A microtask also combines all results committed in the same batch.
     queueMicrotask(() => {
       r.scheduled = false;
-      if (!current(r) || !r.pending || r.live || r.finalStage || r.closed) return;
+      if (!current(r) || !r.pending || r.live || r.toolCalls.size || hasSteer(r) || r.finalStage || r.closed) return;
       void reviewLive(r);
     });
   }
@@ -103,7 +133,14 @@ export function createReviewer(ctx, readConfig) {
     const outcome = await runReview({ llm: ctx.llm, agent: r.agent,
       config: readConfig(), kind: 'live', signal: controller.signal });
     if (!current(r)) return;
-    const stale = epoch !== r.epoch || r.workSeq >= snapshotSeq || r.finalStage || r.closed;
+    // An old turn must never repopulate the new turn's cleared status.
+    if (epoch !== r.epoch) {
+      if (r.live === controller) r.live = null;
+      publish(r);
+      scheduleLive(r);
+      return;
+    }
+    const stale = controller.signal.aborted || r.workSeq >= snapshotSeq || hasSteer(r) || r.finalStage || r.closed;
     r.lastLive = { ...outcome, snapshotSeq, disposition: stale ? 'dropped' : 'recorded' };
     if (stale) r.droppedLive++;
     if (!stale && !controller.signal.aborted && outcome.outcome === 'findings' && readConfig().enabled) {
@@ -122,46 +159,63 @@ export function createReviewer(ctx, readConfig) {
   }
 
   async function finalReview(r, signal) {
-    const controller = new AbortController();
-    r.final = controller;
-    const onAbort = () => controller.abort(signal.reason);
-    signal.addEventListener('abort', onAbort, { once: true });
-    if (signal.aborted) onAbort();
-    const cycle = ++r.cycle;
     const epoch = r.epoch;
-    const snapshotSeq = r.agent.session.seq;
-    r.snapshotSeq = snapshotSeq;
-    r.phase = 'final';
-    publish(r);
-    try {
-      let outcome = await runReview({ llm: ctx.llm, agent: r.agent,
-        config: readConfig(), kind: 'final', cycle, signal: controller.signal });
-      if (!current(r) || epoch !== r.epoch) return;
-      if (r.workSeq >= snapshotSeq || r.closed) {
-        outcome = { outcome: 'incomplete', reason: controller.signal.aborted ? 'aborted' : 'superseded', notes: [] };
-      }
-      r.lastFinal = { ...outcome, cycle, snapshotSeq };
-      r.finalDone = true;
-      r.phase = 'settled';
-      if (!controller.signal.aborted && outcome.outcome === 'findings' && readConfig().enabled) {
-        try {
-          if (cycle === 1) {
-            deliverCorrection(r.agent, outcome.text);
-            r.finalDone = false;
-            r.phase = 'awaiting-correction';
-            r.lastDelivery = 'correction';
-          } else {
-            deliverUnresolved(r.agent, outcome.text);
-            r.lastDelivery = 'unresolved';
-          }
-        } catch {
-          r.lastFinal = { outcome: 'incomplete', reason: 'delivery_failed', notes: [], cycle, snapshotSeq };
-        }
-      }
+    const previousCycle = r.cycle;
+    const cycle = previousCycle + 1;
+    r.cycle = cycle;
+    // A volatile Final route edit retries the same gate and the same cycle.
+    while (current(r) && epoch === r.epoch) {
+      const controller = new AbortController();
+      r.final = controller;
+      const onAbort = () => controller.abort(signal.reason);
+      signal.addEventListener('abort', onAbort, { once: true });
+      if (signal.aborted) onAbort();
+      const revision = r.finalRevision;
+      const snapshotSeq = r.agent.session.seq;
+      r.snapshotSeq = snapshotSeq;
+      r.phase = 'final';
       publish(r);
-    } finally {
-      signal.removeEventListener('abort', onAbort);
-      if (r.final === controller) r.final = null;
+      try {
+        let outcome = await runReview({ llm: ctx.llm, agent: r.agent,
+          config: readConfig(), kind: 'final', cycle, signal: controller.signal });
+        if (!current(r) || epoch !== r.epoch) return;
+        if (!r.closed && !signal.aborted && (r.workSeq >= snapshotSeq || hasSteer(r))) {
+          r.lastFinal = { outcome: 'incomplete', reason: 'superseded', notes: [], cycle, snapshotSeq };
+          r.cycle = previousCycle;
+          r.finalDone = false;
+          r.finalStage = false;
+          r.phase = 'idle';
+          publish(r);
+          return;
+        }
+        if (!r.closed && !signal.aborted && revision !== r.finalRevision && readConfig().enabled) continue;
+
+        if (!readConfig().enabled) outcome = { outcome: 'disabled', notes: [] };
+        else if (r.closed) outcome = { outcome: 'incomplete', reason: 'aborted', notes: [] };
+        r.lastFinal = { ...outcome, cycle, snapshotSeq };
+        r.finalDone = true;
+        r.phase = 'settled';
+        if (!controller.signal.aborted && outcome.outcome === 'findings' && readConfig().enabled) {
+          try {
+            if (cycle === 1) {
+              deliverCorrection(r.agent, outcome.text);
+              r.finalDone = false;
+              r.phase = 'awaiting-correction';
+              r.lastDelivery = 'correction';
+            } else {
+              deliverUnresolved(r.agent, outcome.text);
+              r.lastDelivery = 'unresolved';
+            }
+          } catch {
+            r.lastFinal = { outcome: 'incomplete', reason: 'delivery_failed', notes: [], cycle, snapshotSeq };
+          }
+        }
+        publish(r);
+        return;
+      } finally {
+        signal.removeEventListener('abort', onAbort);
+        if (r.final === controller) r.final = null;
+      }
     }
   }
 
@@ -174,8 +228,12 @@ export function createReviewer(ctx, readConfig) {
     r.pending = false;
     r.live?.abort('turn_stopping');
     if (r.finalTask) return r.finalTask;
+    if (hasSteer(r)) { r.finalStage = false; r.finalDone = false; publish(r); return; }
     if (r.finalDone || r.cycle >= 2 || r.closed) { publish(r); return; }
-    r.finalTask = finalReview(r, signal).finally(() => { r.finalTask = null; });
+    const task = finalReview(r, signal).finally(() => {
+      if (r.finalTask === task) r.finalTask = null;
+    });
+    r.finalTask = task;
     return r.finalTask;
   }
 
@@ -190,23 +248,16 @@ export function createReviewer(ctx, readConfig) {
     if (!r || r.agent.session !== session) return;
     if (event.type === 'user/message') {
       if (isReviewerMessage(event.data)) return;
-      r.workSeq = event.seq;
-      if (event.data.source?.kind === 'user') {
-        abortReviews(r, 'new_user_message');
-        r.epoch++;
-        r.cycle = 0;
-        r.finalStage = false;
-        r.finalDone = false;
-        r.closed = false;
-        r.phase = 'idle';
-        r.lastFinal = null;
-        r.lastDelivery = null;
+      supersede(r, event.seq);
+    } else if (event.type === 'agent/inbox/spliced') {
+      if (event.data.target === 'next-step' && event.data.inserted.some(message => !isReviewerMessage(message))) {
+        supersede(r, event.seq);
       }
     } else if (workEvents.has(event.type)) {
       r.workSeq = event.seq;
     }
     if (event.type === 'turn/start') {
-      r.turn = event.data.turn;
+      resetTurn(r, event.data.turn, event.seq);
     } else if (event.type === 'turn/end') {
       abortReviews(r, 'turn_ended');
       r.closed = true;
@@ -215,13 +266,20 @@ export function createReviewer(ctx, readConfig) {
         r.lastFinal = { outcome: 'incomplete', reason: `turn_${event.data.reason.kind}`, notes: [] };
       }
       r.phase = 'settled';
-    } else if (event.type === 'tool/result') {
+    } else if (event.type === 'assistant/message' && event.surfaceOp === 'append') {
+      for (const block of event.data.message.content) {
+        if (block.type === 'tool-call') r.toolCalls.add(block.id);
+      }
+    } else if (event.type === 'tool/call') {
+      r.toolCalls.add(event.data.callId);
+    } else if (event.type === 'tool/result' && event.surfaceOp === 'append') {
       const message = event.data.message;
+      r.toolCalls.delete(message.source?.callId ?? message.toolCallId);
       const hasEvidence = message.isError || message.content.some(block => block.type !== 'text' || block.text.trim());
       if (hasEvidence && !r.finalStage && !r.closed) {
         r.pending = true;
-        scheduleLive(r);
       }
+      scheduleLive(r);
     }
     publish(r);
   }));
@@ -240,10 +298,19 @@ export function createReviewer(ctx, readConfig) {
     const r = sessions.get(String(session.id));
     if (r?.agent.session === session) detach(r.agent);
   }));
-  off.push(ctx.on('loader/volatile-update', () => {
-    // Route edits invalidate pending output; new work uses the new snapshot.
+  off.push(ctx.on('loader/volatile-update', function (paths) {
+    // Cordis emits paths on a context filtered to the owning entry's fiber.
+    if (this?.fiber && ctx.fiber && this.fiber !== ctx.fiber) return;
+    const changed = key => !paths || paths.some(path => !path.length || path[0] === key || path[0] === 'enabled');
     for (const r of sessions.values()) {
-      abortReviews(r, 'configuration_changed');
+      if (changed('live')) {
+        r.pending = false;
+        r.live?.abort('configuration_changed');
+      }
+      if (changed('final')) {
+        r.finalRevision++;
+        r.final?.abort('configuration_changed');
+      }
       publish(r);
     }
   }));
