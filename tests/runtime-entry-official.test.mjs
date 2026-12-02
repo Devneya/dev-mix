@@ -119,6 +119,17 @@ test('official process audits required services instead of trusting package vers
   assert.match(result.stderr, /Required service tuiScenes|Mandatory component|startup|waiting for service/i);
 });
 
+test('official doctor refuses an admitted reviewer lacking its mandatory foreground subscription', options, async t => {
+  const f = await fixture(t);
+  const manifestPath = join(f.reviewer, 'dsh-plugin.json');
+  const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+  manifest.requires.contracts = [];
+  await writeFile(manifestPath, JSON.stringify(manifest));
+  const result = await f.launch();
+  assert.equal(result.code, 1, JSON.stringify(result));
+  assert.match(result.stderr, /mandatory reviewer foreground subscription/);
+});
+
 test('managed overlay keeps both plugin installers disabled despite user enable requests and supplies Windows permission defaults', options, async t => {
   const f = await fixture(t);
   await f.patch('- id: tool-plugin-manager\n  disabled: false\n- id: plugin-manager\n  disabled: false\n');

@@ -215,6 +215,7 @@ async function hostModules() {
     instances: (await load('ink/instances.js')).default,
     ...await load('dsh-adapter/admission-loader.js'),
     ...await load('dsh-adapter/component-identity.js'),
+    ...await load('dsh-adapter/decision-guard.js'),
     ...await load('dsh-adapter/scenes.js'),
     ...await load('dsh-adapter/settings-sections.js'),
   };
@@ -259,6 +260,9 @@ async function readiness(ctx, host, headless) {
   if (identity?.componentId !== 'devneya.reviewer' || identity.version !== versions['@devneya/dsh-reviewer']) {
     throw Error('Mandatory reviewer was not admitted by the Chimney host');
   }
+  await waitUntil(() => host.decisionHandlersOf(ctx, 'tui/session-switched')
+    .filter(row => row.componentId === identity.componentId && row.activationId === identity.activationId).length === 1,
+  'mandatory reviewer foreground subscription');
   if (!host.getHostSceneRuntime(ctx.get('tuiScenes', false))?.list().some(scene => scene.id === 'devneya-mix')
     || !host.getHostSettingsSections(ctx.get('tuiSettingsSections', false))?.list().some(section => section.ns === 'devneya-reviewer')
     || !ctx.get('commands', false).find(undefined, 'mix')) {
