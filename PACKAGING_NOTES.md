@@ -39,3 +39,26 @@ Run the original 29 scenarios and packaged reviewer scenarios against every dist
 Build and acceptance alone do not authorize a tag. All four native required targets and the nonpublishing assembly rehearsal must pass from the pushed candidate before Step 4 creates/pushes `v0.2.0`. Step 3 creates no tag and publishes no release. Release assets go to `Devneya/dev-mix`, with checksums, exact metadata, notices/SBOM, corresponding native sources and acceptance receipts. macOS uses ad-hoc signing without notarization; Linux/Windows are unsigned.
 
 The [implementation ledger](IMPLEMENTATION_LEDGER.md) distinguishes current local evidence from historical v0.1.0 receipts and pending CI. The historical [handoff](DSH_TUI_BINARY_HANDOFF.md) remains background requirements; this v0.2 contract supersedes its npm-ci, patched-runtime and private-TUI-preference implementation details.
+
+## Local rehearsal commands
+
+Use a clean committed source tree and the pinned tools. `DEVNEYA_BUILD_DIR` and
+`DEVNEYA_DIST_DIR` may point to private absolute output directories; unset them
+for the CI layout. `DEVNEYA_ARCHIVE_CACHE` can reuse the verified archive cache.
+
+```sh
+python scripts/build.py --target linux-x64
+python scripts/build_baseline.py --target linux-x64
+node tests/acceptance.mjs --target linux-x64 --directory dist/linux-x64 \
+  --rollback-binary .build/rollback/linux-x64/dev-mix
+python scripts/package_release.py --target linux-x64
+```
+
+The rollback helper validates every application pin before using HEAD^. An
+explicit `--baseline-ref COMMIT` selects another committed compatible source.
+Its separate `--current-fixture` mode is only for local, nonrelease fixture
+preparation; it changes a first-party comment to obtain a distinct payload
+identity and records its provenance. It never makes an upstream edit or an
+eligible release artifact. Do not compare rc.5 sessions against the historical
+rc.2 binary or count that as compatible rollback. Capture the build IDs,
+source commits, executable hashes and complete cleanup-aware receipts.
