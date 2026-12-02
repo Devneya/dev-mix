@@ -66,7 +66,7 @@ async function hash(file){const sum=createHash('sha256');for await(const b of cr
 async function record(name,fn){
  const started=Date.now();const requestIndex=provider?.requests.length??0;let actual='';let passed=false;
  try{actual=await fn()||'Expected behavior observed against the finished executable';passed=true;}
- catch(error){actual=redact(error.message);failure??=error;writeFileSync(join(diagnostics,name+'-error.txt'),redact(error.stack));if(terminal)writeFileSync(join(diagnostics,name+'.txt'),redact(terminal.screen.text()));if(provider)writeFileSync(join(diagnostics,name+'-tool-results.json'),redact(resultText(provider.requests.slice(requestIndex))));}
+ catch(error){actual=redact(error.message);failure??=error;writeFileSync(join(diagnostics,name+'-error.txt'),redact(error.stack));if(terminal)writeFileSync(join(diagnostics,name+'.txt'),redact(terminal.screen.text()));if(provider)writeFileSync(join(diagnostics,name+'-tool-results.json'),redact(resultText(provider.requests.slice(requestIndex))));if(provider)writeFileSync(join(diagnostics,name+'-wire.json'),redact(JSON.stringify(provider.requests.slice(requestIndex),null,2)));}
  report.scenarios.push({buildId:metadata.buildId,sourceCommit:metadata.sourceCommit,target,os:report.os,scenario:name,expectedResult:spec[name]??'Standard-user bootstrap succeeds independently of administrator ConPTY tests',actualResult:actual,pass:passed,durationMs:Date.now()-started,diagnosticArtifacts:passed?[]:[join(diagnostics,name+'-error.txt'),...(terminal?[join(diagnostics,name+'.txt')]:[])]});recorded.add(name);saveReport();console.log(`${passed?'PASS':'FAIL'} ${name}: ${passed?'verified':actual}`);
  return passed;
 }

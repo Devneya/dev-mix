@@ -32,8 +32,14 @@ export class Terminal {
   async enter(text) { this.write(text);await delay(180);this.write('\r');await delay(180); }
   async slash(command) { await this.enter(command);await delay(250);this.write('\r');await delay(180); }
   async ready(first=false) {
-    await this.until(/Welcome to dsh-TUI|Say something|type \/|DeepSeek Harness|workspace-write|⌸\s+❯/,first?180000:60000);
-    if(/Welcome to dsh-TUI/.test(this.text)&&!/Say something/.test(this.text)) {this.write('\x1b');await this.until(/Say something|type \/|workspace-write/);}
+    const budget=first?180000:60000;
+    const remaining=()=>Math.max(1,budget-(Date.now()-this.startedAt));
+    const composer=t=>/Say something, or type \/|⌸\s+❯/.test(t.screen.text());
+    // The animated brand splash precedes the input handoff. Its title and
+    // permission footer do not establish that the composer can accept keys.
+    await this.until(t=>/Welcome to dsh-TUI/.test(t.screen.text())||composer(t),remaining());
+    if(/Welcome to dsh-TUI/.test(this.screen.text())) {this.write('\x1b');await this.until(composer,remaining());}
+    else await this.until(composer,remaining());
     // The first frame precedes the final raw-input handoff during upstream
     // terminal probing. Include this settling interval in the startup budget.
     await delay(500);
