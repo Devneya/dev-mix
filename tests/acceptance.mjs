@@ -334,7 +334,7 @@ try{
   // that installs a component is a qualification failure.
   for(const command of ['/plugin add devneya-must-not-install','/plugin remove @deepseek-ai/dsh-base','/plugin update','/plugin install devneya-must-not-install','/plugin enable tool-plugin-manager','/plugin disable @deepseek-ai/dsh-base']){
    const mark=terminal.mark();await terminal.enter(command);
-   await terminal.until(t=>/This kernel provides no profile plugin service|Usage: \/plugin|\/plugin.*(?:not available|unavailable)|plugin-host row not mounted/i.test(t.text.slice(mark)),15000);
+   await terminal.until(t=>/This kernel provides no profile plugin service|Unknown subcommand: (?:add|update)|Usage: \/plugin|\/plugin.*(?:not available|unavailable)|plugin-host row not mounted/i.test(t.text.slice(mark)),15000);
    assert(!terminal.exited);
   }
   assert.equal(await hash(join(app,'data/profiles/devneya/package.json')),profile);
