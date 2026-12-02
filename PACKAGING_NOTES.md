@@ -1,72 +1,41 @@
-# devneya v0.1.0 packaging contract
+# dev-mix v0.2.0 packaging contract
 
-**Updated:** 2026-10-16
-**Status:** [v0.1.0 is published](https://github.com/Devneya/tui/releases/tag/v0.1.0) from `44881132f1ec73eea05e3d86dc1e3011472a3627`. All four required Linux/macOS targets passed 29/29 scenarios; Windows was omitted after native DLL qualification failed. Exact runs and asset verification are recorded in [IMPLEMENTATION_LEDGER.md](IMPLEMENTATION_LEDGER.md).
+The candidate combines official DSH/dsh-base `0.2.2-rc.5`, Chimney `0.20.2`, and first-party `@devneya/dsh-reviewer@0.1.0`. DSH remains a release candidate. Exact source pins are `9c2670d3bce5275e0d1610272958121af87787bb` (DSH) and `55b33aea793f34e3cab48a5579f3e7595031e72e` (Chimney). Node `24.22.0`, npm `11.19.1`, Go `1.27.2`, and Python `3.14.4` are unchanged.
 
-## Source pair and toolchain
+## Frozen inputs and immutable upstream files
 
-| Component | Version | Pinned source |
+`runtime/package-lock.json` records the reviewed dependency resolution. It cannot be replayed with npm ci because Chimney publishes ten `workspace:*` edges inside its bundle. `runtime/locks/<target>.json` records exact registry archives, SHA-512 SRI, physical placements, bundled contents, links, executable shims and approved lifecycle commands. The native build downloads only those archives and fails on missing or drifting inputs. It never resolves dependencies or rewrites upstream manifests. Refreshing locks is an explicit maintainer operation (`scripts/frozen_tree.py lock`), separate from release replay.
+
+The local reviewer is packed from its declared package files into ordinary payload files, with no absolute file dependency or symlink. The first-party runtime carrier declares it as an exact peer; the reference npm lock records the three upstream roots. Pinned lifecycle scripts for node-pty, koffi, protobufjs and dsh-subprocess-local run against the frozen native tree. The build compares every published regular file with its verified archive after these scripts and compares the digests of two independent clean-directory assemblies. The generated `zero-patch-verification.json` records those results. Identical duplicate path spellings in official proxy-package archives are accepted only when their bytes and modes agree.
+
+There are zero dev-mix upstream forks or patches. The old integration patch files, application script and lock normalizer are removed. `plugins/reviewer/cordis.patch.yml` is first-party bundle configuration, not an upstream source patch. The corresponding-source inventory retains build recipe patches used by the official libvips distributor; dev-mix never applies them to its payload.
+
+Build identity binds the source commit, native target/ABI, Node archive, reference lock, target placement lock, reviewer distribution digest, payload ZIP digest and format version. Accepted archives also bind the executable SHA-256, full acceptance report, notices and CycloneDX SBOM.
+
+## Ordinary Node inside one Go executable
+
+Each target produces `dev-mix` (`dev-mix.exe` on Windows), containing a ZIP of ordinary Node, the frozen dependency tree, dynamic assets and legal notices. The launcher validates and extracts the tree, then executes its explicit embedded Node path. Embedded-Node bin shims preserve subprocess behavior without requiring system Node/npm. Startup performs no package install or dependency download. Repair rebuilds only extracted runtime files.
+
+The bootstrap uses supported programmatic profile/runCli APIs. No `--profile` argument is passed, so Chimney's profile updater stays unavailable. The supported standalone install-target flag also prevents SDK installation before preflight or writes. Shipped configuration disables `plugin-manager` and `tool-plugin-manager`, applies workspace-write/ask permissions after upstream defaults, and fails loudly if mandatory frontend/activity/reviewer components or their required services fail activation. The user profile patch is preserved during migration. Updates replace the entire qualified executable.
+
+## Storage and HOME
+
+`DEVNEYA_HOME` must name an absolute private application directory. Linux defaults to absolute `$XDG_DATA_HOME/devneya` or `~/.local/share/devneya`; macOS uses `~/Library/Application Support/devneya`; Windows uses absolute `%LOCALAPPDATA%\devneya`. The launcher refuses roots, HOME, unrelated nonempty directories and unsafe storage links.
+
+`runtime/<build-id>` is replaceable. DSH profiles/credentials are under `data/`, with `data/profiles/devneya` and `data/sessions` pinned by the bootstrap. Caches, temporary files and redacted logs also use the application root. Real HOME/USERPROFILE are preserved for Git, SSH and external tools. Unmodified Chimney shares preferences and legacy session discovery under real `~/.dsh-tui`; `DEVNEYA_HOME` does not isolate those preferences. Existing stock Chimney settings may be read or updated. English is pinned on each launch with `DSH_TUI_LANG=en`; persistent live language switching is not claimed. Old application-root TUI preferences are not migrated implicitly.
+
+## Targets and release gate
+
+| Target | Required baseline | Qualification |
 |---|---|---|
-| Chimney TUI, `@deepseek-harness-tui/dsh-tui` | `0.15.0` | [`ccch1mneyyy/dsh-TUI`](https://github.com/ccch1mneyyy/dsh-TUI), `18e4a206afc367f055a2b3379bb221abcbb5d99e` |
-| DeepSeek Harness, `@deepseek-ai/dsh` | `0.2.0-rc.2` | [`deepseek-ai/deepseek-harness`](https://github.com/deepseek-ai/deepseek-harness), `639ed015397290b3745d163aafe02ffee4aa3f84` |
+| linux-x64 | Ubuntu 22.04; glibc 2.35 | Local Step 3 results in the implementation ledger; native CI still required |
+| linux-arm64 | Ubuntu 22.04; glibc 2.35 | Pending native GitHub Actions |
+| darwin-arm64 | macOS 15 | Pending native GitHub Actions |
+| darwin-x64 | macOS 15 | Pending native GitHub Actions |
+| windows-x64 | Windows Server 2025 | Conditional preview; omit unless all checks pass |
 
-The selected DSH version is an explicitly accepted release candidate. It is not stable. Do not replace it with an alpha or describe it as a stable release. A future upstream change requires a separately reviewed and qualified compatibility set.
+Run the original 29 scenarios and packaged reviewer scenarios against every distributed executable. Reviewer coverage includes /mix, toggles/footer, /model, tool-free review wire requests, two final cycles, durable unresolved disagreement without a third main response, and cold /resume. Lingering owned-worker cleanup failures remain failures in both the report and exit code.
 
-Pinned build tools: Node `24.22.0`, npm `11.19.1`, Go `1.27.2`, and Python `3.14.4`. Use a committed npm lockfile and frozen dependency installation. Record each input's source revision or digest and each output's SHA-256 in the generated release manifest. `build.json` is the build configuration; qualification evidence belongs in the implementation ledger.
+Build and acceptance alone do not authorize a tag. All four native required targets and the nonpublishing assembly rehearsal must pass from the pushed candidate before Step 4 creates/pushes `v0.2.0`. Step 3 creates no tag and publishes no release. Release assets go to `Devneya/dev-mix`, with checksums, exact metadata, notices/SBOM, corresponding native sources and acceptance receipts. macOS uses ad-hoc signing without notarization; Linux/Windows are unsigned.
 
-## Executable format
-
-Each platform artifact is a Go executable named `devneya` (`devneya.exe` on Windows). The executable contains an embedded ZIP with:
-
-- the ordinary Node `24.22.0` runtime for the target platform;
-- the frozen npm-installed TUI/DSH dependency tree and required dynamic assets;
-- the runtime metadata needed to verify, extract and launch that tree.
-
-At startup, the Go launcher extracts the ZIP into the application-owned runtime directory, validates the extracted tree, then invokes that explicit Node path. Preserve ordinary Node package boundaries, ESM/dynamic loading, native modules and filesystem assets. Runtime repair rebuilds only this extracted runtime from the embedded payload.
-
-Do not use Bun compilation, Node SEA, `@yao-pkg/pkg`, `npx`, or `bunx`. Do not invoke a package manager or resolve dependencies on end-user startup. The executable must not require system Node, Bun, DSH, npm, pnpm or another package manager.
-
-## Target matrix
-
-Build each target natively in GitHub Actions using a matching OS/CPU runner. The OS versions below are exact minimum qualification baselines, not evidence that qualification has passed.
-
-| Status | Target | Baseline |
-|---|---|---|
-| Required | `linux-x64` | Ubuntu 22.04, glibc 2.35 |
-| Required | `linux-arm64` | Ubuntu 22.04, glibc 2.35 |
-| Required | `darwin-x64` | macOS 15 |
-| Required | `darwin-arm64` | macOS 15 |
-| Preview only | `windows-x64` | Windows Server 2025; distribute only after full qualification on that target |
-
-Only include targets whose finished executable passes every required acceptance item. Windows remains preview-only and unqualified; unresolved native dependencies must not be treated as supplied by an installed developer toolchain.
-
-No paid signing is planned. Linux and Windows executables are unsigned. macOS executables use ad-hoc signatures and are not notarized. State this clearly with every release.
-
-## Candidate build and release gate
-
-The candidate workflow builds each target natively in GitHub Actions from frozen source revisions and the committed lockfile. Run the complete acceptance suite in the handoff against the packaged candidate, with a recorded platform, build identity, result, and feature coverage. Keep the accepted artifacts and verify that their source revision matches the release revision.
-
-Only after all required acceptance passes may the release `vSEMVER` tag be created and pushed. GitHub Actions then publishes the accepted artifacts to GitHub Releases in `Devneya/tui`, with SHA-256 checksums, exact component/runtime/tool versions and source revisions, license notices, dependency inventory/SBOM, and the acceptance report. Do not create a release tag for an unaccepted candidate.
-
-## Storage and compatibility contract
-
-`DEVNEYA_HOME`, when set, must be an absolute path to a private application root. Filesystem roots and the user's home directory are refused. An existing nonempty directory must carry devneya's ownership marker; otherwise startup refuses to claim it. Defaults:
-
-- Linux: `$XDG_DATA_HOME/devneya` when `XDG_DATA_HOME` is absolute, or `~/.local/share/devneya` when it is unset or not absolute.
-- macOS: `~/Library/Application Support/devneya`.
-- Windows: `%LOCALAPPDATA%\devneya`; `LOCALAPPDATA` must be absolute.
-
-Keep replaceable runtime files in `runtime/<build-id>/`. DSH profiles and provider credentials live under `data/`, with the devneya profile at `data/profiles/devneya/`; saved sessions and attachments live separately under `data/sessions/`. TUI preferences, including language configuration, live under `tui/`. Caches and redacted logs also remain beneath the application root. Replacing or repairing the executable must preserve profiles, credentials, preferences, and sessions. Do not modify an existing DSH installation, its credentials, package caches, or shell configuration.
-
-The full acceptance matrix in [DSH_TUI_BINARY_HANDOFF.md](DSH_TUI_BINARY_HANDOFF.md#10-acceptance-tests--release-is-blocked-until-these-pass) is the release gate. At minimum, it covers cold offline startup, a clean home without system runtimes, provider setup without a DeepSeek key, session resume, tools/workers, isolation, recovery, relocation, concurrency, and update/rollback. See the implementation ledger and archived acceptance receipts for measured results.
-
-## Licensing
-
-Include Chimney and DSH license texts plus copyright and license notices for every bundled runtime, library, font/asset and binary. Verify redistribution terms and produce the complete dependency inventory before release.
-
-## References
-
-- [DSH RC.2 release](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.2.0-rc.2)
-- [Pinned Chimney source](https://github.com/ccch1mneyyy/dsh-TUI/tree/18e4a206afc367f055a2b3379bb221abcbb5d99e)
-- [Pinned DSH source](https://github.com/deepseek-ai/deepseek-harness/tree/639ed015397290b3745d163aafe02ffee4aa3f84)
-- [Full product and acceptance handoff](DSH_TUI_BINARY_HANDOFF.md)
+The [implementation ledger](IMPLEMENTATION_LEDGER.md) distinguishes current local evidence from historical v0.1.0 receipts and pending CI. The historical [handoff](DSH_TUI_BINARY_HANDOFF.md) remains background requirements; this v0.2 contract supersedes its npm-ci, patched-runtime and private-TUI-preference implementation details.

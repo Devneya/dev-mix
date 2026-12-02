@@ -35,7 +35,8 @@ jobs:
           GOTOOLCHAIN: local
       - run: python scripts/check_inputs.py
       - run: python -m unittest discover -s tests -p 'test_*.py'
-      - run: node --test --test-isolation=none tests/mock-provider.test.mjs tests/terminal-screen.test.mjs tests/terminal-replies.test.mjs
+      - name: Launcher and terminal unit tests
+        run: node --test --test-isolation=none tests/dev-mix-local.test.mjs tests/mock-provider.test.mjs tests/terminal-screen.test.mjs tests/terminal-replies.test.mjs tests/acceptance-cleanup.test.mjs tests/runtime-entry.test.mjs
       - name: Assemble checked native corresponding sources
         run: python scripts/source_bundle.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -77,6 +78,15 @@ jobs:
           node-version: '24.22.0'
       - name: Build frozen native payload and executable
         run: python scripts/build.py --target '${{ matrix.target }}'
+      - name: Reviewer integration and runtime bootstrap tests against the frozen tree
+        if: matrix.target == 'linux-x64'
+        run: |
+          ln -s "$GITHUB_WORKSPACE/.build/install-${{ matrix.target }}/node_modules" node_modules
+          trap 'rm node_modules' EXIT
+          npm --prefix plugins/reviewer test
+          DEV_MIX_OFFICIAL_MODULES="$GITHUB_WORKSPACE/.build/install-${{ matrix.target }}/node_modules" node --test tests/runtime-entry-official.test.mjs
+      - name: Verify unchanged upstream files after tests
+        run: python scripts/frozen_tree.py verify --target '${{ matrix.target }}' --app '.build/install-${{ matrix.target }}'
       - name: Build previous committed executable for rollback acceptance
         run: python scripts/build_baseline.py --target '${{ matrix.target }}'
       - name: Install test-only PTY dependency
@@ -102,7 +112,6 @@ jobs:
             dist/${{ matrix.target }}/acceptance-report.json
             artifacts/${{ matrix.target }}/*.json
             artifacts/${{ matrix.target }}/*.txt
-            artifacts/${{ matrix.target }}/integration.diff
           if-no-files-found: warn
   windows:
     needs: unit

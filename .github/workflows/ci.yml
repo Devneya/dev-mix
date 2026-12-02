@@ -52,10 +52,10 @@ jobs:
           path: source-input
       - name: Validate and assemble without publication
         env:
-          RELEASE_TAG: v0.1.0
           RELEASE_SOURCE: ${{ github.sha }}
           WINDOWS_QUALIFIED: ${{ needs.qualification.outputs.windowsQualified }}
         run: |
+          export RELEASE_TAG="$(python3 -c 'import json; print("v" + json.load(open("build.json"))["version"])')"
           python3 scripts/assemble_release.py
           python3 scripts/checksums.py release-assets
           cat release-assets/SHA256SUMS

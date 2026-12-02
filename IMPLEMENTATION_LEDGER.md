@@ -1,4 +1,20 @@
-# Implementation ledger — devneya 0.1.0
+# Implementation ledger — dev-mix
+
+
+## v0.2.0 Step 3 — local preparation, 2026-12-02
+
+The zero-patch migration is implemented. Required GitHub Actions native qualification and nonpublishing assembly are still pending; no v0.2.0 tag has been created or pushed.
+
+- Compatibility: DSH/dsh-base 0.2.2-rc.5, Chimney 0.20.2, @devneya/dsh-reviewer 0.1.0. Node 24.22.0 / npm 11.19.1 / Go 1.27.2 / Python 3.14.4 remain pinned. Exact source revisions are in build.json.
+- Frozen placement locks cover all four required targets and conditional Windows x64. The Linux replay checked 751 official SHA-512 archives and 101,963 published regular files, preserving all ten runtime workspace references. Two clean-directory assemblies matched. The first-party reviewer is packed from declared files; upstream file bytes are never edited. Legacy integration patches and manifest normalization are removed.
+- Bootstrap uses supported programmatic profile APIs, mandatory activation/readiness checks, separate per-build configuration overlays and managed preset declarations. Both plugin-manager services/tools and the SDK installation target are disabled before mutation. No profile argv is supplied, so /update is unavailable. The user patch is preserved and legacy profile dependencies migrate to the shipped compatibility set.
+- Real HOME/USERPROFILE remain available to user tools. DSH data, profiles, credentials and sessions use DEVNEYA_HOME/data. Stock Chimney preferences, restart metadata and legacy session discovery still use real ~/.dsh-tui. The README documents this shared boundary and English startup pin.
+- Local Linux x64 preparation: Go tests and vet pass; pinned-Python 47/47, reviewer 209/209, launcher/terminal/cleanup/bootstrap units 97/97, official-runtime integration/units 30/30, workflow lint and input validation pass. Finished candidate fcbf3c5d79ab776b42b6 reports the expected versions and doctor passes all 17 checks. This candidate used a dirty implementation tree and is not publishable. Committed-source build and complete packaged acceptance are the next local gate.
+- The 32-scenario suite retains the original 29 scenarios and adds packaged reviewer UI, two-cycle wire/durable disagreement, and cold /resume. Cleanup failures are durable and independently rejected by release validation. A launcher stress rerun exposed an early lock-refusal rejection race; readiness is now observed before file-close can yield, and the 97-test command passes.
+- Native notices/SBOM inventory is refreshed. All 395 corresponding-source archives assemble and validate. The imagequant source URL/checksum correction is explained in third_party/README.md: all 32 source files match the published v2.4.1 tag commit and original COPYRIGHT bytes remain unchanged.
+- The local host is Ubuntu 24.04.4 Linux x64. Native baseline inventory enforces glibc <=2.35; the pinned Ubuntu 22.04 cold-offline container is available for executable acceptance. Other required platforms and Windows enforcement are not locally qualified.
+
+## Historical v0.1.0 receipts
 
 Release status: **[v0.1.0 published](https://github.com/Devneya/tui/releases/tag/v0.1.0)** on 2026-10-16 at 21:31:17 UTC, from `44881132f1ec73eea05e3d86dc1e3011472a3627`. All four required native tag-build suites passed 29/29 scenarios; Windows was omitted after native DLL qualification failed. Assets, checksums and provenance subjects/source/run were verified. Raw logs belong in ignored `artifacts/implementation/`.
 

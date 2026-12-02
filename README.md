@@ -2,7 +2,7 @@
 
 dev-mix is a self-contained terminal coding harness built on DeepSeek Harness and Chimney TUI. This repository continues the [original TUI project](https://github.com/Devneya/tui). Its [MIT-era binaries, checksums and matching native sources](https://github.com/Devneya/tui/releases/tag/v0.1.0) remain available together.
 
-Devneya licenses its dev-mix code under the [Apache License 2.0](LICENSE). Bundled dependencies, assets, and upstream code in patched files retain their respective licenses. The original TUI release remains available under its original terms.
+Devneya licenses its dev-mix code under the [Apache License 2.0](LICENSE). Bundled dependencies and assets retain their respective licenses. The v0.2.0 payload uses official upstream archives without source or manifest edits. The original TUI release remains available under its original terms.
 
 ## Local reviewer development
 
@@ -23,9 +23,14 @@ checkout. Type `/mix` to configure the roles; Esc returns to chat and its
 for setup, storage and verification commands.
 
 A real Linux x64 PTY verifies startup, the role scene/toggle, footer and normal
-exit code 0. Live GLM/DeepSeek inference and standalone Go binary packaging
-remain unverified. This development route is separate from the executable
+exit code 0. Live GLM/DeepSeek review quality remains unverified. Standalone v0.2.0 qualification is tracked in the [implementation ledger](IMPLEMENTATION_LEDGER.md). This development route is separate from the executable
 workflow below.
+
+## v0.2.0 candidate
+
+The compatibility set is DSH/dsh-base **0.2.2-rc.5**, Chimney **0.20.2**, and first-party **@devneya/dsh-reviewer 0.1.0**. DSH remains a release candidate. Build tools remain Node 24.22.0, npm 11.19.1, Go 1.27.2 and Python 3.14.4. Frozen target placement locks verify official npm archives by SHA-512 SRI; the ten bundled workspace references stay unchanged. No upstream forks or patches are used.
+
+Local Linux x64 and GitHub Actions results are recorded separately in the [implementation ledger](IMPLEMENTATION_LEDGER.md). All four native Linux/macOS CI receipts and the nonpublishing assembly rehearsal must pass before Step 4 tagging. Windows remains conditional. No v0.2.0 tag or publication is authorized by Step 3.
 
 ## Download and start
 
@@ -43,7 +48,7 @@ cd C:\path\to\project
 .\dev-mix.exe
 ```
 
-The current directory becomes the workspace. First launch opens the TUI without downloading packages. Use `/provider` to configure an inference provider and `/model` to select a model. You can configure another provider without first entering a DeepSeek API key. Inference requires a configured provider or local model server.
+Chimney selects the containing Git worktree root when launched inside a Git repository; outside Git, the current directory becomes the workspace. First launch opens the TUI without downloading packages. Use `/provider` to configure an inference provider and `/model` to select a model. You can configure another provider without first entering a DeepSeek API key. Inference requires a configured provider or local model server.
 
 ## Commands
 
@@ -61,7 +66,7 @@ dev-mix repair
 
 ## Application data
 
-All dev-mix-owned files live under one application root. Set `DEVNEYA_HOME` to an absolute, private directory to choose another root. The root cannot be a filesystem root or your home directory. An existing nonempty directory without dev-mix's ownership marker is refused, so dev-mix will not claim unrelated files.
+DSH profiles, credentials, sessions, extracted runtime, caches and logs live under one application root. Set `DEVNEYA_HOME` to an absolute, private directory to choose another root. The root cannot be a filesystem root or your home directory. An existing nonempty directory without dev-mix's ownership marker is refused, so dev-mix will not claim unrelated files.
 
 | Platform | Default application root |
 |---|---|
@@ -76,18 +81,19 @@ The root separates replaceable runtime files from user data:
   runtime/<build-id>/   # extracted Node runtime and application code
   data/profiles/devneya/ # DSH profile and provider configuration
   data/sessions/        # saved DSH sessions and attachments
-  tui/                  # TUI preferences, including language selection
   cache/
   logs/                 # diagnostics with secrets redacted
 ```
 
-DSH-owned profiles and provider credentials are kept beneath `data/`; TUI preferences are kept separately in `tui/`.
+DSH-owned profiles, provider credentials and sessions are isolated beneath `data/`. The launcher preserves your real `HOME` and `USERPROFILE` so Git, SSH and external tools use their normal configuration. Unmodified Chimney **shares TUI preferences at `~/.dsh-tui`** (on Windows, the real user home); its legacy session browser can also discover sessions there. `DEVNEYA_HOME` does not redirect that directory. Existing Chimney preferences may therefore be read or changed. The launcher pins `DSH_HOME`, `DSH_TUI_SESSION_ROOT` and `DSH_TUI_LANG=en`; language starts in English on each launch. Persisted live language switching across launches is not promised. Old application-root `tui/` preferences are not silently migrated.
+
+The managed profile manifest is migrated to the shipped bundle list while preserving extra user bundles and all bytes of the user’s `cordis.patch.yml`. A separate shipped configuration layer disables plugin-manager mutation tools and restores workspace-write/ask permissions, including Windows. Mandatory frontend, activity and reviewer startup failures terminate the application. `/mix` configures Working, Live and Final review roles; `/model` remains the Working model picker.
 
 The project workspace stays in the directory you selected. dev-mix does not reuse or modify an existing DSH installation, global packages, package-manager caches, or shell configuration.
 
 ## Update and uninstall
 
-To update, replace the whole executable with the executable from a newer qualified release. Its embedded build identity selects the extracted runtime while the application root keeps profiles, credentials, preferences, and sessions separately. Use `repair` when the extracted runtime is damaged; it does not erase application data.
+`/update` is unavailable because the release bootstrap supplies the profile programmatically, without a profile CLI argument. Plugin install/remove/update tools are disabled in the shipped composition. To update, replace the whole executable with the executable from a newer qualified release. Its embedded build identity selects the extracted runtime while the application root keeps profiles, credentials, preferences, and sessions separately. Use `repair` when the extracted runtime is damaged; it does not erase application data.
 
 To uninstall, remove the executable and its downloaded archive. This leaves the application root in place. Removing the root also deletes dev-mix's settings, credentials, caches, logs, sessions, and extracted runtime. Project files remain in their workspace directories.
 
@@ -97,14 +103,14 @@ The bundled application runtime does not require system Node, Bun, DSH, npm, pnp
 
 ## Supported platforms and signing
 
-The release matrix is below. Every published Linux/macOS executable must pass all 29 mandatory acceptance scenarios. The build manifest and acceptance report record the exact runner image and tested OS; compatibility with older OS versions is not inferred.
+The release matrix is below. Every published Linux/macOS executable must pass the complete acceptance suite (the original 29 scenarios plus packaged reviewer qualification). The build manifest and acceptance report record the exact runner image and tested OS; compatibility with older OS versions is not inferred.
 
 | Target | Qualification baseline | Native CI environment |
 |---|---|---|
 | Linux x64 | Ubuntu 22.04; glibc 2.35 | `ubuntu-22.04` |
 | Linux arm64 | Ubuntu 22.04; glibc 2.35 | `ubuntu-22.04-arm` |
-| macOS arm64 | macOS 15 | `macos-15`; tested macOS 15.7.9 |
-| macOS x64 | macOS 15 | `macos-15-intel`; tested macOS 15.7.9 |
+| macOS arm64 | macOS 15 | `macos-15` |
+| macOS x64 | macOS 15 | `macos-15-intel` |
 | Windows x64 | Windows Server 2025; conditional preview | `windows-2025`; omitted unless fully qualified |
 
 Windows is currently unqualified. Its bundled LibreOffice helper has unresolved native runtime dependencies, including Visual C++ runtime DLLs. A Windows download is supplied only when the release notes explicitly report successful qualification.
@@ -113,4 +119,4 @@ Linux and Windows executables are unsigned. macOS executables are ad-hoc signed 
 
 ## Licenses and corresponding sources
 
-Each platform archive contains third-party notices and an SBOM. The executable also embeds them under `runtime/<build-id>/legal` after extraction. A separate native-source archive contains the pinned native library sources, Rust dependency sources, build recipes and patches. The source index and original license bytes are tracked in [`third_party`](third_party/README.md).
+Each platform archive contains third-party notices and an SBOM. The executable also embeds them under `runtime/<build-id>/legal` after extraction. A separate native-source archive contains the pinned native library sources, Rust dependency sources and upstream build recipes (including patches already used by the official libvips distributor). dev-mix does not apply those patches or change upstream payload files. The source index and original license bytes are tracked in [`third_party`](third_party/README.md).
