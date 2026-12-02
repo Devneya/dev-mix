@@ -121,14 +121,16 @@ test('final stage immediately aborts live review, clears pending work, and rejec
   assert.equal(calls.length, 2);
   toolResult(agent, 'correction tool during final stage');
   calls[1].done.resolve({ text: 'VERDICT: OK' });
+  await tick();
+  assert.equal(calls.length, 3); // Changed evidence retries while holding Final.
+  calls[2].done.resolve({ text: 'VERDICT: OK' });
   await gate;
   calls[0].done.resolve({ text: findings });
   await tick();
   assert.equal(agent.steered.length, 0);
-  assert.equal(calls.length, 2);
+  assert.equal(calls.length, 3);
   assert.equal(state().pending, false);
-  assert.equal(state().lastFinal.outcome, 'incomplete');
-  assert.equal(state().lastFinal.reason, 'superseded');
+  assert.equal(state().lastFinal.outcome, 'no_issue');
 });
 
 test('cycle 1 requests correction; cycle 2 directly publishes unresolved advice without waking a third response', async t => {
@@ -625,4 +627,113 @@ test('disabling during a Final retry releases its gate without another provider 
   for (const call of calls) call.done.resolve({ text: findings });
   await tick();
   assert.equal(agent.steered.length, 0);
+});
+
+
+test('Live wire snapshot remains a complete batch when metadata stalls across a new tool call', async t => {
+  const { ctx, agent, calls, state } = fixture(t);
+  startUser(agent);
+  const metadata = Promise.withResolvers();
+  ctx.llm.resolveModelInfo = () => metadata.promise;
+  toolResult(agent, 'completed old evidence');
+  await tick();
+  const seq = state().snapshotSeq;
+  agent.session.append('assistant/message', { message: { role: 'assistant', content: [
+    { type: 'tool-call', id: 'later', name: 'read', arguments: '{}' },
+  ] } }, { surfaceOp: 'append' });
+  agent.session.append('tool/call', { callId: 'later' });
+  metadata.resolve({});
+  await tick();
+  assert.equal(calls.length, 1);
+  assert.equal(state().snapshotSeq, seq);
+  assert.doesNotMatch(JSON.stringify(calls[0].options.messages), /"id":"later"/);
+  calls[0].done.resolve({ text: findings }); await tick();
+  assert.equal(state().lastLive.disposition, 'dropped');
+  assert.equal(calls.length, 1);
+  agent.session.append('tool/result', { message: { role: 'tool', source: { callId: 'later' }, content: [text('new result')] } }, { surfaceOp: 'append' });
+  await tick();
+  assert.equal(calls.length, 2);
+  assert.match(JSON.stringify(calls[1].options.messages), /new result/);
+  calls[1].done.resolve({ text: 'VERDICT: OK' }); await tick();
+});
+
+for (const cycle of [1, 2]) test(`withdrawn steer retries Final cycle ${cycle} without releasing the stop gate`, async t => {
+  const { agent, calls, stop, state } = fixture(t);
+  startUser(agent); candidate(agent);
+  if (cycle === 2) {
+    const first = stop(); await tick(); calls[0].done.resolve({ text: findings }); await first;
+    agent.inbox.nextStep.length = 0;
+    candidate(agent, 'Correction');
+  }
+  let released = false;
+  const gate = stop().then(() => { released = true; }); await tick();
+  const stale = calls.at(-1);
+  agent.steer(human('withdrawn requirement'));
+  agent.inbox.nextStep.length = 0;
+  agent.session.append('agent/inbox/spliced', { target: 'next-step', start: 0, deleteCount: 1, inserted: [] });
+  await tick();
+  assert.equal(stale.options.signal.aborted, true);
+  assert.equal(released, false);
+  assert.equal(calls.length, cycle + 1);
+  assert.equal(state().cycle, cycle);
+  assert.match(JSON.stringify(calls.at(-1).options.messages), new RegExp(`CYCLE: ${cycle}`));
+  calls.at(-1).done.resolve({ text: 'VERDICT: OK' }); await gate;
+  assert.equal(state().lastFinal.outcome, 'no_issue');
+  assert.equal(state().cycle, cycle);
+});
+
+test('runtime-context invalidates evidence without reopening Live during correction', async t => {
+  const { agent, calls, stop, state } = fixture(t);
+  startUser(agent); candidate(agent);
+  const first = stop(); await tick(); calls[0].done.resolve({ text: findings }); await first;
+  agent.inbox.nextStep.length = 0;
+  const humanSeq = state().lastHumanSeq;
+  const context = { ...human('Clock reminder'), source: { kind: 'runtime-context' } };
+  agent.session.append('agent/inbox/spliced', { target: 'next-step', inserted: [context] });
+  agent.session.append('user/message', context, { surfaceOp: 'append' });
+  toolResult(agent, 'correction evidence'); await tick();
+  assert.equal(calls.length, 1);
+  assert.equal(state().cycle, 1);
+  assert.equal(state().lastHumanSeq, humanSeq);
+  candidate(agent, 'Corrected final');
+  const second = stop(); await tick();
+  assert.match(JSON.stringify(calls[1].options.messages), /Clock reminder/);
+  assert.match(JSON.stringify(calls[1].options.messages), /CYCLE: 2/);
+  calls[1].done.resolve({ text: 'VERDICT: OK' }); await second;
+});
+
+for (const correction of [false, true]) test(`late attachment recovers an open ${correction ? 'correction' : 'initial'} turn`, async t => {
+  const ctx = fakeContext();
+  const agent = ctx.agent();
+  startUser(agent, 7);
+  candidate(agent);
+  if (correction) {
+    agent.steer(reviewerRelay('Final review · cycle 1 of 2:\nFix the evidence.'));
+    agent.session.append('user/message', agent.inbox.nextStep[0], { surfaceOp: 'append' });
+    agent.inbox.nextStep.length = 0;
+    agent.session.append('user/message', { ...human('Clock'), source: { kind: 'runtime-context' } }, { surfaceOp: 'append' });
+    candidate(agent, 'Correction answer');
+  }
+  let snapshots = 0;
+  agent.session.snapshotEvents = () => { snapshots++; return [...agent.session.events]; };
+  const reviewer = createReviewer(ctx, () => ({ enabled: true })); t.after(() => reviewer.dispose());
+  assert.equal(snapshots, 1);
+  const gate = ctx.serial('agent/turn-stopping', { agent, turn: 7, signal: new AbortController().signal });
+  await tick();
+  assert.equal(ctx.llm.calls.length, 1);
+  const cycle = correction ? 2 : 1;
+  assert.match(JSON.stringify(ctx.llm.calls[0].options.messages), new RegExp(`CYCLE: ${cycle}`));
+  ctx.llm.calls[0].done.resolve({ text: findings }); await gate;
+  assert.equal(reviewer.getSessionState(agent.id).cycle, cycle);
+  assert.equal(reviewer.getSessionState(agent.id).lastDelivery, correction ? 'unresolved' : 'correction');
+  assert.equal(snapshots, 1);
+});
+
+test('late attachment to a closed turn does not replay Final', async t => {
+  const ctx = fakeContext(); const agent = ctx.agent();
+  startUser(agent); candidate(agent);
+  agent.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } });
+  const reviewer = createReviewer(ctx, () => ({ enabled: true })); t.after(() => reviewer.dispose());
+  await ctx.serial('agent/turn-stopping', { agent, turn: 1, signal: new AbortController().signal });
+  assert.equal(ctx.llm.calls.length, 0);
 });

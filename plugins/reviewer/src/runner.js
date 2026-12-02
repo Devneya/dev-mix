@@ -16,11 +16,16 @@ async function abortable(operation, signal) {
   }
 }
 
+/** Capture the evidence and its next-event offset in one synchronous operation. */
+export const captureReviewSnapshot = agent => ({
+  seq: agent.session.seq, messages: [...agent.session.deriveMessages()],
+});
+
 /**
  * Auxiliary inference only: never enters AgentLoop or supplies toolHistory.
  * Every invocation returns an explicit outcome, including failed preparation.
  */
-export async function runReview({ llm, agent, config, kind, cycle, signal }) {
+export async function runReview({ llm, agent, config, kind, cycle, signal, snapshot = captureReviewSnapshot(agent) }) {
   const notes = [];
   let route;
   let iterator;
@@ -41,7 +46,7 @@ export async function runReview({ llm, agent, config, kind, cycle, signal }) {
     signal?.throwIfAborted();
     // Keep every derived message and its content intact, including tool calls
     // and results. The only addition is this request-local reviewer instruction.
-    const messages = [...agent.session.deriveMessages(), {
+    const messages = [...snapshot.messages, {
       role: 'user', content: [{ type: 'text', text: reviewPrompt(kind, cycle) }],
     }];
     iterator = llm.stream({ ...route, messages, tools: [], signal })[Symbol.asyncIterator]();

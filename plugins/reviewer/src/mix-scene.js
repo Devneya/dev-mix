@@ -52,7 +52,9 @@ export function createMixScene(model) {
     const [notice, setNotice] = React.useState('');
     const [failed, setFailed] = React.useState(false);
     const mounted = React.useRef(true);
-    const locked = React.useRef(false);
+    const locked = React.useRef(false); // Writes alone lock Esc.
+    const catalog = React.useRef({ id: 0, loading: false });
+    const previewRequest = React.useRef(0);
     const config = model.config();
     const sessionId = channel.sessionId;
     const working = channel.provider && channel.model ? { provider: channel.provider, model: channel.model,
@@ -71,9 +73,10 @@ export function createMixScene(model) {
 
     React.useEffect(() => {
       mounted.current = true;
-      return () => { mounted.current = false; };
+      return () => { mounted.current = false; catalog.current.id++; previewRequest.current++; };
     }, []);
     React.useEffect(() => {
+      catalog.current.id++; catalog.current.loading = false;
       model.activate(sessionId);
       setPage('roles'); setPreview(undefined); setNotice('');
     }, [sessionId]);
@@ -82,21 +85,21 @@ export function createMixScene(model) {
     // a previous highlighted model cannot replace the current preview.
     React.useEffect(() => {
       if (page === 'roles' || !routeKey) { setPreview(undefined); return; }
-      let current = true;
+      const request = ++previewRequest.current;
       setPreview({ key: routeKey, loading: true });
       Promise.resolve().then(() => {
         if (typeof channel.listEfforts !== 'function') throw new Error('Thinking effort previews are unavailable.');
         return channel.listEfforts(JSON.parse(routeKey));
       }).then(value => {
-        if (!current) return;
+        if (!mounted.current || request !== previewRequest.current) return;
         setPreview({ key: routeKey, ...value });
         setFailed(false); setNotice('');
       }, error => {
-        if (!current) return;
+        if (!mounted.current || request !== previewRequest.current) return;
         setPreview({ key: routeKey, error: errorText(error) });
         setFailed(true); setNotice(errorText(error));
       });
-      return () => { current = false; };
+      return () => { previewRequest.current++; };
     }, [routeKey, page === 'roles', retry, sessionId]);
 
     async function run(action, success) {
@@ -113,13 +116,14 @@ export function createMixScene(model) {
     }
 
     async function openModels() {
-      if (locked.current) return;
-      locked.current = true; setFailed(false); setNotice('Loading models…');
+      if (locked.current || catalog.current.loading) return;
+      const request = ++catalog.current.id;
+      catalog.current.loading = true; setFailed(false); setNotice('Loading models…');
       const captured = sessionId;
       try {
         if (typeof channel.listModels !== 'function') throw new Error('The model catalog is unavailable.');
         const available = await channel.listModels();
-        if (!mounted.current || channel.sessionId !== captured) return;
+        if (!mounted.current || channel.sessionId !== captured || request !== catalog.current.id) return;
         setModels(available);
         const selected = role === 1 ? working : override;
         const index = available.findIndex(item => item.provider === selected?.provider && item.id === selected?.model);
@@ -127,19 +131,22 @@ export function createMixScene(model) {
         setPage('models'); setPreview(undefined);
         setNotice(available.length ? '' : 'No configured models. Add a provider in /provider.');
       } catch (error) {
-        if (mounted.current) { setFailed(true); setNotice(errorText(error)); }
+        if (mounted.current && request === catalog.current.id) { setFailed(true); setNotice(errorText(error)); }
       } finally {
-        locked.current = false;
+        if (request === catalog.current.id) catalog.current.loading = false;
       }
     }
 
     ui.useInput((_input, key) => {
       if (locked.current) return;
       if (key.escape) {
+        catalog.current.id++; catalog.current.loading = false;
+        previewRequest.current++;
         if (page === 'roles') close();
         else { setPage(page === 'efforts' ? 'models' : 'roles'); setNotice(''); setFailed(false); }
         return;
       }
+      if (catalog.current.loading) return;
       if (key.upArrow || key.downArrow) {
         const step = key.upArrow ? -1 : 1;
         const move = (value, count) => count ? (value + step + count) % count : 0;
@@ -186,7 +193,7 @@ export function createMixScene(model) {
 
     return h(ui.Box, { flexDirection: 'column', flexGrow: 1, paddingX: 1 },
       h(ui.Text, { bold: true, color: 'accent' }, 'Mix / Reviewer'),
-      h(ui.Text, { color: 'subtle' }, 'Working: this session · Reviewer settings: profile-wide'),
+      h(ui.Text, { color: 'subtle' }, 'Working preferences: saved across launches · Reviewer settings: profile-wide'),
       ...roles.map((name, index) => h(ui.Text, { key: name, bold: page === 'roles' && role === index,
         color: page === 'roles' && role === index ? 'accent' : undefined, wrap: 'truncate-end' },
       `${page === 'roles' && role === index ? '›' : ' '} ${name}: ${summary[index]}`)),

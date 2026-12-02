@@ -422,3 +422,39 @@ test('real native scene retains a long error and lets the host layout choose vis
   const value = await app.waitFor(value => value.screen.includes('ACTIONABLE_TAIL'));
   assert.ok(value.screen.includes(message));
 });
+
+
+test('Working label describes preferences persisted across launches', async t => {
+  const app = await startUi(t); const value = await app.command('/mix');
+  assert.match(value.screen, /Working preferences: saved across launches/);
+  assert.doesNotMatch(value.screen, /Working: this session/);
+});
+
+test('Esc closes during a slow model catalog read and ignores its late success after reopen', async t => {
+  const app = await startUi(t); await app.command('/mix');
+  await select(app, /^Working model:/);
+  await app.request({ action: 'hold-action', method: 'listModels' });
+  await app.key(enter);
+  await app.waitFor(value => value.heldActions.listModels.called && /Loading models/.test(value.screen));
+  await app.key(esc);
+  assert.equal((await app.waitFor(value => !value.scene)).screen, 'Conversation');
+  await app.command('/mix');
+  await app.request({ action: 'release-action', method: 'listModels' });
+  const value = await app.snapshot();
+  assert.equal(value.scene, 'devneya-mix');
+  assert.doesNotMatch(value.screen, /choose model|Loading models/);
+  assert.equal(value.selection.model, 'review-main');
+});
+
+test('Esc backs out of a slow effort read and discards its late preview', async t => {
+  const app = await startUi(t); await app.command('/mix');
+  await app.request({ action: 'hold-preview', route: { provider: 'fixture-working', model: 'review-main' } });
+  await select(app, /^Working model:/); await app.key(enter);
+  await app.waitFor(value => /choose model/.test(value.screen) && /Thinking efforts: loading/.test(value.screen));
+  await app.key(esc);
+  await app.request({ action: 'release-preview', route: { provider: 'fixture-working', model: 'review-main' } });
+  const value = await app.snapshot();
+  assert.doesNotMatch(value.screen, /choose model|Thinking efforts:/);
+  await app.key(esc);
+  assert.equal((await app.waitFor(value => !value.scene)).screen, 'Conversation');
+});

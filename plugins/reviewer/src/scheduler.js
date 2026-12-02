@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { runReview } from './runner.js';
+import { runReview, captureReviewSnapshot } from './runner.js';
 import { deliverLive, deliverCorrection, deliverUnresolved, isReviewerMessage } from './delivery.js';
 import { createStateStore } from './state.js';
 
@@ -7,6 +7,8 @@ const workEvents = new Set([
   'assistant/message', 'assistant/attempt', 'tool/call', 'tool/result',
   'system/message', 'developer/message', 'model/selection',
 ]);
+
+const isHuman = message => message.source?.kind === 'user';
 
 /** One scheduler per plugin, with isolated ownership for each attached session. */
 export function createReviewer(ctx, readConfig) {
@@ -39,9 +41,46 @@ export function createReviewer(ctx, readConfig) {
       lastLive: null, lastFinal: null, lastDelivery: null, droppedLive: 0,
       lastHumanSeq: -1, turnStartSeq: -1, toolCalls: new Set(), finalRevision: 0,
     };
+    recover(r);
     sessions.set(id, r);
     publish(r);
     return r;
+  }
+
+  // One history scan on attachment, never on a UI refresh or ordinary event.
+  // Reviewer relays are durable in both inbox splices and the shared surface.
+  function recover(r) {
+    const events = r.agent.session.snapshotEvents?.() ?? r.agent.session.events ?? [];
+    for (const event of events) {
+      if (event.type === 'turn/start') resetTurn(r, event.data.turn, event.seq);
+      else if (event.type === 'turn/end') r.closed = true;
+      if (r.closed) continue;
+      const messages = event.type === 'user/message' ? [event.data]
+        : event.type === 'agent/inbox/spliced' && event.data.target === 'next-step' ? event.data.inserted : [];
+      for (const message of messages) {
+        if (isHuman(message)) r.lastHumanSeq = event.seq;
+        if (!isReviewerMessage(message)) continue;
+        const body = message.content.filter(block => block.type === 'text').map(block => block.text).join('\n');
+        if (body.includes('Final review · cycle 1 of 2:\n')) {
+          r.cycle = Math.max(r.cycle, 1); r.finalStage = true; r.phase = 'awaiting-correction';
+        }
+        if (body.includes('Unresolved reviewer disagreement · final cycle 2 of 2:\n')) {
+          r.cycle = 2; r.finalStage = true; r.finalDone = true; r.phase = 'settled';
+        }
+      }
+      if (workEvents.has(event.type) || messages.some(message => !isReviewerMessage(message))) r.workSeq = event.seq;
+      trackTools(r, event);
+    }
+  }
+
+  function trackTools(r, event) {
+    if (event.type === 'assistant/message' && event.surfaceOp === 'append') {
+      for (const block of event.data.message.content) if (block.type === 'tool-call') r.toolCalls.add(block.id);
+    } else if (event.type === 'tool/call') r.toolCalls.add(event.data.callId);
+    else if (event.type === 'tool/result' && event.surfaceOp === 'append') {
+      const message = event.data.message;
+      r.toolCalls.delete(message.source?.callId ?? message.toolCallId);
+    }
   }
 
   const current = r => !disposed && sessions.get(String(r.agent.session.id)) === r;
@@ -127,11 +166,12 @@ export function createReviewer(ctx, readConfig) {
     r.pending = false;
     r.phase = 'live';
     const epoch = r.epoch;
-    const snapshotSeq = r.agent.session.seq;
+    const snapshot = captureReviewSnapshot(r.agent);
+    const snapshotSeq = snapshot.seq;
     r.snapshotSeq = snapshotSeq;
     publish(r);
     const outcome = await runReview({ llm: ctx.llm, agent: r.agent,
-      config: readConfig(), kind: 'live', signal: controller.signal });
+      config: readConfig(), kind: 'live', signal: controller.signal, snapshot });
     if (!current(r)) return;
     // An old turn must never repopulate the new turn's cleared status.
     if (epoch !== r.epoch) {
@@ -171,16 +211,21 @@ export function createReviewer(ctx, readConfig) {
       signal.addEventListener('abort', onAbort, { once: true });
       if (signal.aborted) onAbort();
       const revision = r.finalRevision;
-      const snapshotSeq = r.agent.session.seq;
+      const snapshot = captureReviewSnapshot(r.agent);
+      const snapshotSeq = snapshot.seq;
+      r.finalStage = true;
       r.snapshotSeq = snapshotSeq;
       r.phase = 'final';
       publish(r);
       try {
         let outcome = await runReview({ llm: ctx.llm, agent: r.agent,
-          config: readConfig(), kind: 'final', cycle, signal: controller.signal });
+          config: readConfig(), kind: 'final', cycle, signal: controller.signal, snapshot });
         if (!current(r) || epoch !== r.epoch) return;
         if (!r.closed && !signal.aborted && (r.workSeq >= snapshotSeq || hasSteer(r))) {
           r.lastFinal = { outcome: 'incomplete', reason: 'superseded', notes: [], cycle, snapshotSeq };
+          // DSH closes immediately on an empty inbox after this gate returns.
+          // Withdrawn input and runtime evidence must be reviewed while held.
+          if (!hasSteer(r)) { r.finalDone = false; continue; }
           r.cycle = previousCycle;
           r.finalDone = false;
           r.finalStage = false;
@@ -248,14 +293,17 @@ export function createReviewer(ctx, readConfig) {
     if (!r || r.agent.session !== session) return;
     if (event.type === 'user/message') {
       if (isReviewerMessage(event.data)) return;
-      supersede(r, event.seq);
+      if (isHuman(event.data)) supersede(r, event.seq);
+      else r.workSeq = event.seq;
     } else if (event.type === 'agent/inbox/spliced') {
       if (event.data.target === 'next-step' && event.data.inserted.some(message => !isReviewerMessage(message))) {
-        supersede(r, event.seq);
+        if (event.data.inserted.some(isHuman)) supersede(r, event.seq);
+        else r.workSeq = event.seq;
       }
     } else if (workEvents.has(event.type)) {
       r.workSeq = event.seq;
     }
+    trackTools(r, event);
     if (event.type === 'turn/start') {
       resetTurn(r, event.data.turn, event.seq);
     } else if (event.type === 'turn/end') {
@@ -266,15 +314,8 @@ export function createReviewer(ctx, readConfig) {
         r.lastFinal = { outcome: 'incomplete', reason: `turn_${event.data.reason.kind}`, notes: [] };
       }
       r.phase = 'settled';
-    } else if (event.type === 'assistant/message' && event.surfaceOp === 'append') {
-      for (const block of event.data.message.content) {
-        if (block.type === 'tool-call') r.toolCalls.add(block.id);
-      }
-    } else if (event.type === 'tool/call') {
-      r.toolCalls.add(event.data.callId);
     } else if (event.type === 'tool/result' && event.surfaceOp === 'append') {
       const message = event.data.message;
-      r.toolCalls.delete(message.source?.callId ?? message.toolCallId);
       const hasEvidence = message.isError || message.content.some(block => block.type !== 'text' || block.text.trim());
       if (hasEvidence && !r.finalStage && !r.closed) {
         r.pending = true;

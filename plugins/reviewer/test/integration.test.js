@@ -310,3 +310,17 @@ test('reviewer inherits a changed working model through the supported agent.mode
     assert.equal(record.body.reasoning_effort, undefined);
   }
 });
+
+
+test('real wire remains batch-complete across slow Live model metadata and a new assistant tool call', { timeout: 15000 }, async t => {
+  const run = await runCase(t, 'metadata-batch-race', { config: { enabled: true,
+    live: { provider: 'fixture-live', model: 'review-live' } } });
+  assertHost(run.live);
+  const live = run.records.filter(record => record.kind === 'live');
+  assert.ok(live.length >= 1);
+  assert.equal(live[0].invalidBatch, false);
+  assert.match(JSON.stringify(live[0].body.messages), /TOOL_EVIDENCE:shared:42/);
+  assert.doesNotMatch(JSON.stringify(live[0].body.messages), /"label":"newer"/);
+  for (const record of run.records) assert.equal(record.invalidBatch, false);
+  assert.equal(run.live.events.filter(event => event.type === 'tool/result').length, 2);
+});

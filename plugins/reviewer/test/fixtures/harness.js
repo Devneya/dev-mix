@@ -72,7 +72,10 @@ export async function runCase(t, mode, options = {}) {
         if (message.role === 'tool') pendingTools.delete(message.tool_call_id);
       }
       record.invalidBatch = pendingTools.size > 0;
-      if (kind !== 'main' && record.invalidBatch) { respond(record, { error: true }); return; }
+      if (kind !== 'main' && record.invalidBatch) {
+        if (mode === 'metadata-batch-race') child.send({ type: 'release-tool' });
+        respond(record, { error: true }); return;
+      }
       if (kind === 'live') {
         liveCalls++;
         activeLive++;
@@ -81,7 +84,9 @@ export async function runCase(t, mode, options = {}) {
         const close = () => { if (!closed) { activeLive--; closed = true; } };
         res.on('finish', close);
         res.on('close', () => { if (!res.writableEnded) aborts++; close(); });
-        if (mode === 'coalesce' && liveCalls === 1) {
+        if (mode === 'metadata-batch-race' && liveCalls === 1) {
+          respond(record, { text: 'VERDICT: OK' }); child.send({ type: 'release-tool' });
+        } else if (mode === 'coalesce' && liveCalls === 1) {
           delayedLive = record;
           child.send({ type: 'release-tool' });
         } else if (mode === 'edit-final-live' && !changedConfig) {
@@ -131,7 +136,7 @@ export async function runCase(t, mode, options = {}) {
         if (mainCalls === 1) respond(record, { tools: mode === 'parallel'
           ? [{ label: 'shared' }, { label: 'newer', gate: true }]
           : [{ label: 'shared' }] });
-        else if (mainCalls === 2 && mode === 'coalesce') respond(record, { tools: [{ label: 'newer', gate: true }] });
+        else if (mainCalls === 2 && ['coalesce', 'metadata-batch-race'].includes(mode)) respond(record, { tools: [{ label: 'newer', gate: true }] });
         else if ((mainCalls === 2 && ['live', 'edit-final-live'].includes(mode)) || (mainCalls === 3 && mode === 'coalesce')) {
           delayedMain = record;
           releaseMainIfReady();
@@ -188,11 +193,12 @@ export async function runCase(t, mode, options = {}) {
       REVIEWER_FIXTURE_KEY: 'local-loopback-placeholder',
       REVIEWER_TEST_HEADLESS: process.env.REVIEWER_TEST_HEADLESS ?? '',
     };
-    child = fork(workerPath, [JSON.stringify({ ...options, root, phase, sessionId, baseURL })],
+    child = fork(workerPath, [JSON.stringify({ ...options, mode, root, phase, sessionId, baseURL })],
       { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe', 'ipc'], execArgv: [] });
     child.stdout.on('data', chunk => { stdout += chunk; });
     child.stderr.on('data', chunk => { stderr += chunk; });
     child.on('message', message => {
+      if (message.type === 'metadata-new-call') child.send({ type: 'release-metadata' });
       if (message.type === 'result') result = message.result;
       if (message.type === 'failure') failure = message.error;
       if (message.type === 'input-queued' && heldFinal) {

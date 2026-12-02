@@ -28,9 +28,19 @@ try {
     }
   }
   const toolGate = Promise.withResolvers();
+  const metadataGate = Promise.withResolvers();
+  if (options.mode === 'metadata-batch-race') {
+    const resolveModelInfo = ctx.llm.resolveModelInfo.bind(ctx.llm);
+    let held = false;
+    ctx.llm.resolveModelInfo = async (...args) => {
+      if (args[1] === 'review-live' && !held) { held = true; await metadataGate.promise; }
+      return resolveModelInfo(...args);
+    };
+  }
   let agent;
   let handle;
   process.on('message', message => {
+    if (message.type === 'release-metadata') metadataGate.resolve();
     if (message.type === 'release-tool') toolGate.resolve();
     if (message.type === 'cancel') agent?.cancel({ kind: 'user' });
     if (message.type === 'dispose-agent') void handle?.dispose();
@@ -62,6 +72,8 @@ try {
     if (agent && session !== agent.session) return;
     projection.apply(liveTranslator.translateEvent(event), { replay: false });
     send({ type: 'event', eventType: event.type, seq: event.seq });
+    if (options.mode === 'metadata-batch-race' && event.type === 'assistant/message' && event.data.step === 2
+      && event.data.message.content.some(block => block.type === 'tool-call')) send({ type: 'metadata-new-call' });
   });
   ctx.on('agent/assistant-stream', ({ frame }) => {
     projection.apply(liveTranslator.translateFrame(frame), { replay: false });

@@ -41,7 +41,7 @@ export function parseVerdict(output) {
       const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
       if (fence) {
         if (marker && marker[1][0] === fence[0] && marker[1].length >= fence.length && !marker[2].trim()) fence = undefined;
-      } else if (marker) {
+      } else if (marker && (marker[1][0] !== '`' || !marker[2].includes('`'))) {
         fence = marker[1];
       } else if (/^\s*VERDICT: (?:OK|FINDINGS)\s*$/.test(line)) {
         return { outcome: 'incomplete', reason: 'malformed_output' };

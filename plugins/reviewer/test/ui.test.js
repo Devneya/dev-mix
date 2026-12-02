@@ -390,13 +390,16 @@ test('disposing while a service admission check is queued prevents any late subs
   assert.equal(attempts, 0);
 });
 
-test('missing DecisionEvents identity exhausts the pinned host admission window and cancels all retries', async t => {
+test('missing DecisionEvents identity bounds timer retries and recovers after delayed root admission', async t => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   const ctx = fakeContext();
   ctx.get = name => ctx[name];
   let attempts = 0;
-  ctx.tuiPluginHost = { subscribeDecision() {
+  let admitted = false;
+  let switched;
+  ctx.tuiPluginHost = { subscribeDecision(_ctx, _name, handler) {
     attempts++;
+    if (admitted) { switched = handler; return () => {}; }
     throw Object.assign(new Error('Host did not admit the component'), { code: 'COMPONENT_NOT_ADMITTED' });
   } };
   const model = createUiModel(ctx, () => ({ enabled: true }), { watchSwitches: true });
@@ -407,8 +410,14 @@ test('missing DecisionEvents identity exhausts the pinned host admission window 
   assert.equal(settled, 101); // initial attempt plus the host's 100 retry ticks
   assert.match(model.switchError, /Chimney admission window expired.*Host did not admit/);
   t.mock.timers.tick(20000); await tick();
-  ctx.emit('internal/status', {}); await tick();
   assert.equal(attempts, settled);
+  admitted = true;
+  ctx.emit('devneya/reviewer-ui-ready'); await tick();
+  assert.equal(attempts, settled + 1);
+  assert.equal(model.switchError, undefined);
+  const next = ctx.agent('late-foreground');
+  switched({ sessionId: next.id });
+  assert.equal(model.sessionId, next.id);
 });
 
 test('status refresh never reads or copies session event history and uses the scheduler sequence fence', () => {
@@ -437,4 +446,11 @@ test('UI errors retain complete long provider diagnostics for native wrapping or
   const message = 'provider diagnostic '.repeat(20) + 'specific actionable cause';
   assert.equal(errorText(new Error(message)), message);
   assert.equal(errorText(new Error('bad\ncontrol\u001btext')), 'bad control text');
+});
+
+
+test('a Live warning at the human next-event boundary is immediately superseded', () => {
+  const state = { phase: 'idle', lastHumanSeq: 9, lastLive: { outcome: 'incomplete', reason: 'provider_error', snapshotSeq: 9 } };
+  assert.equal(statusContent(state, true).field, 'Mix: review on');
+  assert.equal(statusContent({ ...state, lastLive: { ...state.lastLive, snapshotSeq: 10 } }, true).field, 'Mix: incomplete');
 });

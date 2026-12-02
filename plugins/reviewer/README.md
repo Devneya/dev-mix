@@ -63,8 +63,9 @@ Live and Final each offer **Inherit working model**, which clears that role's
 entire override. The Working role uses the host's model/effort persistence and
 respects its busy/refusal guards; reviewer roles use DSH Settings. Provider
 credentials stay in their existing provider configuration. Reviewer settings
-apply profile-wide; Working selection applies to the current session. Esc waits
-while an accepted save finishes. If model selection succeeds but effort saving
+apply profile-wide; Chimney saves Working model and effort preferences across
+launches. Esc cancels read-only model/effort lookups and ignores late catalog
+results, while an accepted save holds the scene open until it finishes. If model selection succeeds but effort saving
 fails, the error identifies the selected route and the unsaved effort.
 
 `/mix on` and `/mix off` persist the reviewer toggle; `/mix status` prints all

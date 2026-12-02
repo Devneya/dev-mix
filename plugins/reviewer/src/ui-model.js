@@ -7,6 +7,7 @@ export const SCENE_ID = 'devneya-mix';
 // can admit from a timer without a public notification, so lifecycle events
 // alone cannot observe every successful admission. These are host values,
 // not reviewer inference budgets or limits on provider diagnostics.
+// After this bounded probe, lifecycle/readiness events can still admit us.
 const admissionInterval = 200;
 const admissionWindow = admissionInterval * 100;
 
@@ -128,7 +129,6 @@ export function createUiModel(ctx, readConfig, { watchSwitches = false } = {}) {
             admissionTimer.unref?.();
           }
         } else {
-          switchFailed = true;
           clearTimeout(admissionTimer); admissionTimer = undefined;
         }
       }
@@ -142,6 +142,7 @@ export function createUiModel(ctx, readConfig, { watchSwitches = false } = {}) {
         if (name === 'tuiPluginHost') scheduleSwitch();
       }));
       off.push(ctx.on('internal/status', scheduleSwitch, { global: true }));
+      off.push(ctx.on('devneya/reviewer-ui-ready', scheduleSwitch));
       scheduleSwitch();
     } else {
       // Minimal embedders can supply the notification without the plugin host.

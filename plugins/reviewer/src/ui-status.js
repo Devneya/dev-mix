@@ -5,7 +5,7 @@ import { cleanText, optional } from './ui-model.js';
 export function statusContent(state, enabled, humanSeq = Math.max(state?.lastHumanSeq ?? -Infinity, state?.turnStartSeq ?? -Infinity)) {
   const quiet = { lines: [], field: enabled ? 'Mix: review on' : 'Mix: review off', tone: 'dim' };
   if (!enabled || !state || state.phase === 'disposed') return quiet;
-  const live = state.lastLive?.disposition !== 'dropped' && (state.lastLive?.snapshotSeq ?? Infinity) >= humanSeq ? state.lastLive : undefined;
+  const live = state.lastLive?.disposition !== 'dropped' && (state.lastLive?.snapshotSeq ?? Infinity) > humanSeq ? state.lastLive : undefined;
   const outcome = state.lastFinal ?? live;
   let line;
   let field = quiet.field;

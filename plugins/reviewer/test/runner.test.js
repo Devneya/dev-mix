@@ -189,3 +189,8 @@ for (const phase of ['before', 'metadata', 'stream']) test(`abort is incomplete 
   assert.equal((await result).reason, 'aborted');
   assert.equal(options.length, 0);
 });
+
+
+for (const span of ['```foo```', '```foo`bar', '````inline````']) test(`inline backticks do not hide a contradictory verdict: ${span}`, () => {
+  assert.deepEqual(parseVerdict(`VERDICT: FINDINGS\n${span}\nVERDICT: OK`), { outcome: 'incomplete', reason: 'malformed_output' });
+});
