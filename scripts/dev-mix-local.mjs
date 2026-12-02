@@ -160,8 +160,10 @@ export async function acquireLock(paths) {
     closed.resolve();
   });
   // Install listeners before yielding: a refused helper may exit immediately.
-  await file.close();
-  try { await ready.promise; } catch (error) { child.stdin.destroy(); await closed.promise; throw error; }
+  // Observe refusal immediately, before close() can yield to an already-exited
+  // helper. Otherwise Node reports an unhandled rejection before the await.
+  try { await Promise.all([file.close(), ready.promise]); }
+  catch (error) { child.stdin.destroy(); await closed.promise; throw error; }
   let released = false;
   return async () => { if (!released) { released = true; child.stdin.end(); } await closed.promise; };
 }

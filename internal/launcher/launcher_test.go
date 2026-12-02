@@ -248,7 +248,7 @@ func TestDevelopmentVersionWithoutStorage(t *testing.T) {
 	if code := Run([]string{"--version"}, &out, &err); code != 0 {
 		t.Fatal(code, err.String())
 	}
-	if !strings.Contains(out.String(), "0.2.0-rc.2") {
+	if !strings.Contains(out.String(), "0.2.2-rc.5") {
 		t.Fatal(out.String())
 	}
 	out.Reset()

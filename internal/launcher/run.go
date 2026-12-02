@@ -25,13 +25,23 @@ func Environment(root, dir string, m Metadata, source []string) []string {
 			values[k] = v
 		}
 	}
-	for _, k := range []string{"NODE_PATH", "NODE_OPTIONS", "DSH_PERMISSION_MODE", "DSH_TUI_STANDALONE", "DSH_TUI_STANDALONE_CACHE", "DSH_TUI_HOST_ENTRY", "DSH_TUI_DISABLE_HOST_ENTRY"} {
+	// This is the initial executable boundary. Chimney's internal replacements
+	// re-enter entry.mjs directly, preserving their own resume/terminal handoffs.
+	// Never let an inherited bootstrap, SDK, host, or restart selector adopt a
+	// foreign runtime/session on the first launch. HOME/USERPROFILE stay real so
+	// git, ssh and workspace subprocesses retain the user's normal environment.
+	for k := range values {
+		if strings.HasPrefix(k, "DSH_TUI_") {
+			delete(values, k)
+		}
+	}
+	for _, k := range []string{"NODE_PATH", "NODE_OPTIONS", "DSH_PERMISSION_MODE", "DEVNEYA_TUI_HOME"} {
 		delete(values, k)
 	}
 	temp := filepath.Join(root, "cache", "tmp")
 	managed := map[string]string{
 		"NODE_ENV": "production", "DEVNEYA_HOME": root, "DEVNEYA_RUNTIME": dir, "DEVNEYA_BUILD_ID": m.BuildID, "DEVNEYA_MANAGED_BUILD": "1",
-		"DSH_HOME": filepath.Join(root, "data"), "DEVNEYA_TUI_HOME": filepath.Join(root, "tui"), "DSH_TUI_BACKEND": "dsh", "DSH_TUI_SESSION_ROOT": filepath.Join(root, "data", "sessions"),
+		"DSH_HOME": filepath.Join(root, "data"), "DSH_TUI_BACKEND": "dsh", "DSH_TUI_LANG": "en", "DSH_TUI_SESSION_ROOT": filepath.Join(root, "data", "sessions"),
 		"NODE_COMPILE_CACHE": filepath.Join(root, "cache", "node", m.BuildID), "TMPDIR": temp, "TMP": temp, "TEMP": temp,
 		"PATH": filepath.Join(dir, "bin") + string(os.PathListSeparator) + values["PATH"],
 	}
