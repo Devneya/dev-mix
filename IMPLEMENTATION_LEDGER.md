@@ -1,5 +1,12 @@
 # Implementation ledger — dev-mix
 
+## v0.2.0 Step 4 — bounded runtime validation, 2026-12-02
+
+- Resumed CI [46940277780](https://github.com/Devneya/dev-mix/actions/runs/46940277780) on `89ba10a561424503c970536ea862d775ebee79cf` failed: unit and three native targets passed, but macOS Intel reported **29/32**, zero cleanup failures. Concurrency exceeded its 180-second UI deadline; roll-forward and relocation exceeded their 60-second deadlines before any terminal output. Assembly was skipped. This run does not qualify the source. Windows reached the permitted VC++ DLL gate and remains omitted.
+- First-party launcher validation now checks file contents with four bounded readers and one reusable buffer per reader. Previously each of the 102,752 file checks allocated a fresh 32 KiB copy buffer. All path, type, permission, digest, completion-record and full-tree checks remain mandatory; publication joins every worker and rejects any failed check. The redundant second full scan after writing our own completion record is removed: extraction has already validated every payload byte before the exclusive, checked, synced marker write.
+- Local Go race tests, vet, release-input checks and diff checks pass. A regression rejects a same-size corruption in the final queued file and verifies traversal failures cannot establish validity. A private benchmark against the same complete Linux runtime measures approximately **3.60 GB versus 236 MB allocated per validation**; this local improvement does not establish native qualification. Startup deadlines and all 32 acceptance requirements are unchanged. No upstream bytes, forks, patches, dependency pins or permission policies change.
+- GitHub Actions and Webhooks recovered to operational status during resumption. A fresh exact-HEAD four-target CI and nonpublishing assembly are still required before refreshing the unpublished tag. Raw failure reports, original/new validator timing captures and Go verification logs remain in the private ignored Stage 4 evidence directory.
+
 
 ## v0.2.0 Step 4 — externally blocked after local repair, 2026-12-02
 

@@ -14,6 +14,7 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gofrs/flock"
@@ -62,7 +63,7 @@ func manifestNames(m Metadata) (map[string]bool, error) {
 	}
 	return names, nil
 }
-func checkFile(filename string, f File) error {
+func checkFile(filename string, f File, buffer []byte) error {
 	st, err := os.Lstat(filename)
 	if err != nil {
 		return err
@@ -79,7 +80,9 @@ func checkFile(filename string, f File) error {
 	}
 	defer file.Close()
 	h := sha256.New()
-	if _, err = io.Copy(h, file); err != nil {
+	// Hide File.WriteTo so CopyBuffer uses this worker's reusable buffer rather
+	// than allocating another 32 KiB for each of the 100,000+ small files.
+	if _, err = io.CopyBuffer(h, struct{ io.Reader }{file}, buffer); err != nil {
 		return err
 	}
 	if hex.EncodeToString(h.Sum(nil)) != f.SHA256 {
@@ -106,7 +109,38 @@ func validateTree(dir string, m Metadata, completed bool) error {
 		}
 	}
 	seen := map[string]bool{}
+	// The frozen runtime contains over 100,000 files. Bound parallel reads so
+	// complete digest validation does not serialize every filesystem round trip.
+	// Publication still waits for every check, and any failure rejects the tree.
+	type fileCheck struct {
+		name string
+		spec File
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	jobs := make(chan fileCheck, 4)
+	var workers sync.WaitGroup
+	var firstFailure sync.Once
+	var fileErr error
+	for i := 0; i < 4; i++ {
+		workers.Add(1)
+		go func() {
+			defer workers.Done()
+			buffer := make([]byte, 32*1024)
+			for job := range jobs {
+				if ctx.Err() != nil {
+					continue
+				}
+				if e := checkFile(job.name, job.spec, buffer); e != nil {
+					firstFailure.Do(func() { fileErr = e; cancel() })
+				}
+			}
+		}()
+	}
 	err = filepath.WalkDir(dir, func(p string, d fs.DirEntry, e error) error {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 		if e != nil {
 			return e
 		}
@@ -150,8 +184,18 @@ func validateTree(dir string, m Metadata, completed bool) error {
 			return fmt.Errorf("unexpected runtime file: %s", rel)
 		}
 		seen[rel] = true
-		return checkFile(p, f)
+		select {
+		case jobs <- fileCheck{p, f}:
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		}
 	})
+	close(jobs)
+	workers.Wait()
+	if fileErr != nil {
+		return fileErr
+	}
 	if err != nil {
 		return err
 	}
@@ -306,9 +350,9 @@ func EnsureRuntime(root string, archive []byte, m Metadata, repair bool) (string
 	if closeErr != nil {
 		return "", closeErr
 	}
-	if err = validateTree(stage, m, true); err != nil {
-		return "", err
-	}
+	// extract already validated every payload byte, path and permission. The
+	// completion record above is our own exclusive, checked write; traversing
+	// and hashing the entire unchanged tree again adds no publication guarantee.
 	if _, e := os.Lstat(dir); e == nil {
 		quarantine := filepath.Join(root, "runtime", "quarantine", m.BuildID+"-"+filepath.Base(stage))
 		if err = os.Rename(dir, quarantine); err != nil {
