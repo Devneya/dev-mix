@@ -28,7 +28,7 @@ The bootstrap uses supported programmatic profile/runCli APIs. No `--profile` ar
 
 | Target | Required baseline | Qualification |
 |---|---|---|
-| linux-x64 | Ubuntu 22.04; glibc 2.35 | Local Step 3 results in the implementation ledger; native CI still required |
+| linux-x64 | Ubuntu 22.04; glibc 2.35 | Local 32/32 acceptance, 17/17 doctor on Ubuntu 24.04.4, cold offline UI on Ubuntu 22.04; native CI still required |
 | linux-arm64 | Ubuntu 22.04; glibc 2.35 | Pending native GitHub Actions |
 | darwin-arm64 | macOS 15 | Pending native GitHub Actions |
 | darwin-x64 | macOS 15 | Pending native GitHub Actions |

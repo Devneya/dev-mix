@@ -32,6 +32,8 @@ The compatibility set is DSH/dsh-base **0.2.2-rc.5**, Chimney **0.20.2**, and fi
 
 Local Linux x64 and GitHub Actions results are recorded separately in the [implementation ledger](IMPLEMENTATION_LEDGER.md). All four native Linux/macOS CI receipts and the nonpublishing assembly rehearsal must pass before Step 4 tagging. Windows remains conditional. No v0.2.0 tag or publication is authorized by Step 3.
 
+Local Linux x64 qualification passes all 32 packaged acceptance scenarios and 17 doctor checks, including cold offline startup in Ubuntu 22.04. The build host is Ubuntu 24.04.4; native GitHub Actions qualification remains pending.
+
 ## Download and start
 
 When a dev-mix release is available, download the archive for your operating system and CPU from [GitHub Releases](https://github.com/Devneya/dev-mix/releases), extract it, and run the executable from your project directory. The executable is named `dev-mix` on Linux and macOS, and `dev-mix.exe` on Windows.
