@@ -332,8 +332,8 @@ try{
   // that installs a component is a qualification failure.
   for(const command of ['/plugin add devneya-must-not-install','/plugin remove @deepseek-ai/dsh-base','/plugin update','/plugin install devneya-must-not-install','/plugin enable tool-plugin-manager','/plugin disable @deepseek-ai/dsh-base']){
    const mark=terminal.mark();await terminal.enter(command);
-   await terminal.until(t=>/unavailable|not available|disabled|not supported|Unknown|unknown|Usage:|usage:|releases|install.*not|No plugin|no plugin|plugin host|plugin-host/i.test(t.text.slice(mark)),15000);
-   terminal.write('\x1b');await delay(150);assert(!terminal.exited);
+   await terminal.until(t=>/This kernel provides no profile plugin service|Usage: \/plugin|\/plugin.*(?:not available|unavailable)|plugin-host row not mounted/i.test(t.text.slice(mark)),15000);
+   assert(!terminal.exited);
   }
   assert.equal(await hash(join(app,'data/profiles/devneya/package.json')),profile);
   assert.equal(await dependencyFingerprint(),dependencies);
